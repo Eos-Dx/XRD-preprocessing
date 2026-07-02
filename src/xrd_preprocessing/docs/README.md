@@ -3,19 +3,22 @@
 Start here:
 
 ```text
-pipeline.md                      full preprocessing order and product boundary
-h5_to_df.md                      H5 container reader and DataFrame materialization
-h5_session_filters.md            H5-level filtering before detector arrays load
-gfrm_converter.md                Bruker GFRM decode and EOS photon conversion
-container_raw_gfrm_requirement.md RAW GFRM requirement for H5 producers
-faulty_pixels.md                 detector mask creation
-azimuthal_integration.md         pyFAI integration, PONI, thickness correction
-snr.md                           Poisson SNR calculation and SNRFilter
-normalization.md                 q-range normalization
-filters.md                       reusable DataFrame row filters
-agbh_monochromaticity.md         AgBH monochromaticity QC
-snapshots.md                     optional radial-profile pipeline snapshots
-product_development_questions.md open product/research questions
+00_preprocessing_pipeline.md                 full preprocessing order and product boundary
+01_h5_session_selection.md                   H5-level filtering before detector arrays load
+02_h5_measurement_set_audit.md               optional H5 metadata-only audit stage
+03_h5_to_dataframe.md                        H5 container reader and DataFrame materialization
+04_product_labels_and_dataframe_filters.md   reusable product label and DataFrame filters
+05_faulty_pixels.md                          detector mask creation
+06_azimuthal_integration.md                  pyFAI integration, PONI, thickness correction
+07_snr.md                                    Poisson SNR calculation and SNRFilter
+08_patient_specimen_validity.md              post-SNR patient/specimen validity rules
+09_q_range_normalization.md                  q-range normalization
+10_radial_profile_value_filter.md            optional product signal gate
+90_gfrm_converter.md                         Bruker GFRM decode and EOS photon conversion
+91_container_raw_gfrm_requirement.md         RAW GFRM requirement for H5 producers
+92_agbh_monochromaticity.md                  AgBH monochromaticity QC
+93_radial_profile_snapshots.md               optional radial-profile pipeline snapshots
+99_product_development_questions.md          open product/research questions
 ```
 
 ## Boundary

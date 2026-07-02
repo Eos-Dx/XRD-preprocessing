@@ -305,7 +305,7 @@ unreliable.
 ```
 
 Full question list for product-development iteration:
-[`product_development_questions.md`](product_development_questions.md).
+[`99_product_development_questions.md`](99_product_development_questions.md).
 
 If `require_thickness_adjustment=False` is used outside the product path, missing
 or invalid thickness can be marked as:

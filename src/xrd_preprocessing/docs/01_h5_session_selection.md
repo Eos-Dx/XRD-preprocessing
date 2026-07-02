@@ -343,7 +343,7 @@ measurement_data = gfrm_to_photons(embedded raw_file fallback)
 
 ```bash
 PYTHONPATH=src:/Users/sad/dev/container/src \
-python examples/h5_session_filter_demo.py \
+python examples/01_h5_session_filter_demo.py \
   --input /Users/sad/dev/eos_play/jupyter_notebooks/Clinical_trials/data/product-aramis-data/combined_archive.h5 \
   --output /tmp/tiny_h5_filter_demo.h5
 ```

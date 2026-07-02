@@ -174,4 +174,5 @@ mean
 The GFRM converter does not classify faulty pixels and does not write detector
 masks. Faulty-pixel classification is a separate step.
 
-Faulty-pixel classification is documented in [`faulty_pixels.md`](faulty_pixels.md).
+Faulty-pixel classification is documented in
+[`05_faulty_pixels.md`](05_faulty_pixels.md).

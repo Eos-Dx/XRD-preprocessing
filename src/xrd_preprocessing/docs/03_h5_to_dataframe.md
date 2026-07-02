@@ -94,7 +94,8 @@ selected_sessions = filter_h5_sessions(
 )
 ```
 
-Details are documented in [`h5_session_filters.md`](h5_session_filters.md).
+Details are documented in
+[`01_h5_session_selection.md`](01_h5_session_selection.md).
 
 Transformer manifest API for product pipelines:
 

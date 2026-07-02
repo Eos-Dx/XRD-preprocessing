@@ -158,7 +158,7 @@ What geometry-error bounds should become product preprocessing QC thresholds?
 Question details:
 
 ```text
-src/xrd_preprocessing/docs/product_development_questions.md
+src/xrd_preprocessing/docs/99_product_development_questions.md
 ```
 
 Environment:
@@ -188,24 +188,27 @@ PYTHONPATH=/Users/sad/dev/xrd-analysis/src:src pytest -q
 Examples:
 
 ```bash
-python examples/h5_session_filter_demo.py --required-q-max 23
-marimo run examples/faulty_pixel_detection_demo.py
+python examples/01_h5_session_filter_demo.py --required-q-max 23
+marimo run examples/05_faulty_pixel_detection_demo.py
 ```
 
 Key docs:
 
 ```text
-src/xrd_preprocessing/docs/pipeline.md
-src/xrd_preprocessing/docs/h5_to_df.md
-src/xrd_preprocessing/docs/h5_session_filters.md
-src/xrd_preprocessing/docs/agbh_monochromaticity.md
-src/xrd_preprocessing/docs/product_development_questions.md
-src/xrd_preprocessing/docs/filters.md
-src/xrd_preprocessing/docs/snapshots.md
-src/xrd_preprocessing/docs/gfrm_converter.md
-src/xrd_preprocessing/docs/container_raw_gfrm_requirement.md
-src/xrd_preprocessing/docs/azimuthal_integration.md
-src/xrd_preprocessing/docs/faulty_pixels.md
-src/xrd_preprocessing/docs/snr.md
-src/xrd_preprocessing/docs/normalization.md
+src/xrd_preprocessing/docs/00_preprocessing_pipeline.md
+src/xrd_preprocessing/docs/01_h5_session_selection.md
+src/xrd_preprocessing/docs/02_h5_measurement_set_audit.md
+src/xrd_preprocessing/docs/03_h5_to_dataframe.md
+src/xrd_preprocessing/docs/04_product_labels_and_dataframe_filters.md
+src/xrd_preprocessing/docs/05_faulty_pixels.md
+src/xrd_preprocessing/docs/06_azimuthal_integration.md
+src/xrd_preprocessing/docs/07_snr.md
+src/xrd_preprocessing/docs/08_patient_specimen_validity.md
+src/xrd_preprocessing/docs/09_q_range_normalization.md
+src/xrd_preprocessing/docs/10_radial_profile_value_filter.md
+src/xrd_preprocessing/docs/90_gfrm_converter.md
+src/xrd_preprocessing/docs/91_container_raw_gfrm_requirement.md
+src/xrd_preprocessing/docs/92_agbh_monochromaticity.md
+src/xrd_preprocessing/docs/93_radial_profile_snapshots.md
+src/xrd_preprocessing/docs/99_product_development_questions.md
 ```

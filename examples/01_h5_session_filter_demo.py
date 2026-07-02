@@ -95,7 +95,7 @@ def main() -> None:
     parser.add_argument(
         "--output",
         type=Path,
-        default=Path("examples/output/h5_session_filter_demo/tiny_h5_filter_demo.h5"),
+        default=Path("examples/output/01_h5_session_filter_demo/tiny_h5_filter_demo.h5"),
     )
     parser.add_argument("--accepted-count", type=int, default=3)
     parser.add_argument("--review-count", type=int, default=2)

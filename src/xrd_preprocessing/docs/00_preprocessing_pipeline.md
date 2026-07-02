@@ -26,7 +26,8 @@ H5 container
 For debugging or validation, insert `RadialProfileSnapshot` after pipeline
 stages. It expands the DataFrame with saved q/profile columns.
 
-Snapshot details are documented in [`snapshots.md`](snapshots.md).
+Snapshot details are documented in
+[`93_radial_profile_snapshots.md`](93_radial_profile_snapshots.md).
 
 ## 0. Transformer Contract
 
@@ -284,7 +285,7 @@ error bounds for product preprocessing.
 ```
 
 Detailed questions for product-development iteration are in
-[`product_development_questions.md`](product_development_questions.md).
+[`99_product_development_questions.md`](99_product_development_questions.md).
 
 ## 2. Early Metadata Filters
 
@@ -415,7 +416,7 @@ computes quality metadata and exposes accepted AgBH IDs for strict H5 session
 filtering. Product code decides how accepted/review/rejected AgBH sessions map
 to measurement inclusion. Date fallback exists, but ID-based filtering is
 preferred when product H5 metadata has shared linkage. Details:
-[`agbh_monochromaticity.md`](agbh_monochromaticity.md).
+[`92_agbh_monochromaticity.md`](92_agbh_monochromaticity.md).
 
 ## 4. Faulty Pixel Detector
 
