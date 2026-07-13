@@ -103,10 +103,9 @@ Optional product cohort fields such as `filters.require_biopsy` and
 `filters.biopsy_column` belong in the concrete product YAML. Product code may
 apply them through H5 filters before detector arrays are loaded.
 
-Concrete product branch YAMLs preserve the packaged canonical stage order. They
-may change declared parameters and disable supported filters, but cannot add,
-remove, rename, or reorder steps. The loader rejects an invalid route before
-it reaches a transformer.
+Concrete product branch YAMLs require a non-empty declared route but can select
+their own transformer order. The packaged branch pipeline is a reference route;
+each transformer validates its own required inputs at execution time.
 
 Product wrappers should also use the YAML `io` block:
 

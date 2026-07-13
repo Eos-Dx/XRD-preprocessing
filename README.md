@@ -97,15 +97,14 @@ pipeline:
 ```
 
 Each `transformer` must be in the explicit XRD-preprocessing transformer
-registry. Concrete product branch YAMLs must preserve the canonical ordered
-step list packaged in `preprocessing_branch_config_template.yaml`; the loader
-rejects missing, renamed, or reordered steps. YAML may set transformer
-parameters and disable supported conditional filters, but cannot change stage
-order. `$ref` resolves values from the loaded config after `extends` is merged.
-`extends` can be one YAML file or an ordered list of YAML files; later files
-override earlier files. `$concat` appends resolved lists and scalars; use it
-when a shared base owns common output columns and a branch adds only
-branch-specific columns.
+registry. Concrete product branch YAMLs require a non-empty `pipeline.steps`,
+but choose their own transformer order. The bundled branch template is a
+reference route, not a fixed sequence. Transformer input requirements are
+validated by the transformer at execution time. `$ref` resolves values from the
+loaded config after `extends` is merged. `extends` can be one YAML file or an
+ordered list of YAML files; later files override earlier files. `$concat`
+appends resolved lists and scalars; use it when a shared base owns common
+output columns and a branch adds only branch-specific columns.
 
 Transformer module layout:
 
@@ -134,7 +133,7 @@ raw_data.allowed_sources: [gfrm]
 calibrant thickness range: within 2.0 to 40.0 mm and identical in filters/integration
 snr.method: poisson
 snr.min_snr_db: 18.0
-pipeline.steps: complete canonical order, validated before execution
+pipeline.steps: non-empty declared route; each transformer validates its inputs
 ```
 
 `preprocessing_config_template.yaml` retains the combined one-to-one/

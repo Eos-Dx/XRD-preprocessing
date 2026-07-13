@@ -25,33 +25,6 @@ REQUIRED_PREPROCESSING_CONFIG_SECTIONS = (
 REQUIRED_COMBINED_BRANCH_SECTIONS = ("one_to_many", "one_to_one")
 REQUIRED_BRANCH_SPECIFIC_SECTIONS = ("branch_settings",)
 
-# Concrete product branch YAMLs use this ordered transformer route. Steps can
-# be disabled only where their YAML entry explicitly supports it; they cannot
-# be removed or reordered because that changes the preprocessing contract.
-CANONICAL_BRANCH_PIPELINE = (
-    ("h5_to_df", "H5ToDataFrameTransformer"),
-    ("product_columns", "ProductColumnBuilder"),
-    ("q_range_filter", "ColumnValueFilter"),
-    ("position_filter", "ColumnValueFilter"),
-    ("sample_thickness_filter", "ColumnValueFilter"),
-    ("calibrant_thickness_filter", "ColumnValueFilter"),
-    ("biopsy_filter", "ColumnValueFilter"),
-    ("patient_biopsy_filter", "GroupValueFilter"),
-    ("specimen_status_filter", "ColumnValueFilter"),
-    ("product_status_filter", "ProductStatusGroupFilter"),
-    ("paired_patient_filter", "PairedGroupFilter"),
-    ("faulty_pixels", "FaultyPixelDetector"),
-    ("interpolation_q_range", "ConstantQRangeTransformer"),
-    ("azimuthal_integration", "AzimuthalIntegration"),
-    ("snr", "SNRTransformer"),
-    ("snr_filter", "SNRFilter"),
-    ("specimen_validity", "PatientSpecimenValidityFilter"),
-    ("normalization", "QRangeValueNormalizer"),
-    ("profile_gate", "RadialProfileValueFilter"),
-    ("keep_columns", "KeepColumnsTransformer"),
-)
-
-
 def available_preprocessing_configs() -> list[str]:
     """Return bundled preprocessing config contract names."""
     root = files(PREPROCESSING_CONFIG_PACKAGE)
@@ -116,7 +89,7 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
 
     is_concrete_branch = "aramis_preprocessing" in config and has_branch_specific
     if is_concrete_branch:
-        _validate_canonical_branch_pipeline(config)
+        _validate_branch_pipeline_config(config)
 
     source = str(config["raw_data"].get("source", "")).lower()
     allowed = {str(item).lower() for item in config["raw_data"].get("allowed_sources", [])}
@@ -146,24 +119,11 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
         _validate_snr_config(config["snr"])
 
 
-def _validate_canonical_branch_pipeline(config: dict[str, Any]) -> None:
+def _validate_branch_pipeline_config(config: dict[str, Any]) -> None:
     pipeline = config.get("pipeline")
-    if not isinstance(pipeline, dict) or not isinstance(pipeline.get("steps"), list):
+    steps = pipeline.get("steps") if isinstance(pipeline, dict) else None
+    if not isinstance(steps, list) or not steps:
         raise ValueError("Concrete branch preprocessing config requires pipeline.steps.")
-
-    steps = pipeline["steps"]
-    expected_names = [name for name, _ in CANONICAL_BRANCH_PIPELINE]
-    names = [str(step.get("name", "")) for step in steps if isinstance(step, dict)]
-    if names != expected_names:
-        raise ValueError(
-            "pipeline.steps must use the canonical preprocessing order: "
-            + " -> ".join(expected_names)
-        )
-    for step, (name, transformer) in zip(steps, CANONICAL_BRANCH_PIPELINE, strict=True):
-        if not isinstance(step, dict) or step.get("transformer") != transformer:
-            raise ValueError(
-                f"pipeline step {name!r} must use transformer {transformer!r}."
-            )
 
 
 def _validate_calibrant_thickness_range(

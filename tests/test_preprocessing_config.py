@@ -242,21 +242,23 @@ def test_preprocessing_config_contract_rejects_non_gfrm_source_and_bad_ranges():
         validate_preprocessing_config(config)
 
 
-def test_preprocessing_config_contract_rejects_changed_pipeline_order_or_step():
+def test_preprocessing_config_contract_accepts_another_pipeline_order():
     config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
     steps = config["pipeline"]["steps"]
-    steps[11], steps[12] = steps[12], steps[11]
-    with pytest.raises(ValueError, match="canonical preprocessing order"):
-        validate_preprocessing_config(config)
+    normalization = steps.pop(17)
+    steps.insert(14, normalization)
+    validate_preprocessing_config(config)
+    pipeline = build_pipeline_from_config(config)
+    assert [name for name, _ in pipeline.steps].index("normalization") < [
+        name for name, _ in pipeline.steps
+    ].index("snr")
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
-    config["pipeline"]["steps"].pop()
-    with pytest.raises(ValueError, match="canonical preprocessing order"):
-        validate_preprocessing_config(config)
 
+
+def test_preprocessing_config_contract_requires_a_nonempty_pipeline():
     config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
-    config["pipeline"]["steps"][0]["transformer"] = "H5BlobDataFrameTransformer"
-    with pytest.raises(ValueError, match="must use transformer"):
+    config.pop("pipeline")
+    with pytest.raises(ValueError, match="requires pipeline.steps"):
         validate_preprocessing_config(config)
 
 

@@ -175,9 +175,8 @@ profile_gate:
   q_nm_inv: 14.0
   min_value: 2.0
 
-# Mandatory product transformer order. Product YAML may change declared
-# parameters and disable supported conditional filters, but must not reorder or
-# remove stages. This is validated by load_preprocessing_config(...).
+# Reference product transformer route. Product YAML may select another route
+# when its transformers' input/output requirements remain valid.
 pipeline:
   steps:
     - name: h5_to_df
