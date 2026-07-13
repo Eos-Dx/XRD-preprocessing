@@ -176,17 +176,11 @@ specimen_measurements_below_minimum
 patient_specimens_below_minimum
 ```
 
-## PONI Q-Range Filter
+## PONI Geometry and Q-Range Selection
 
-Prefer H5-level `H5SessionFilter("poni_q_max_nm_inv", op=">=", value=...)`
-when reading v0.3 archives, because that runs before GFRM decode.
-
-Use `PoniQRangeFilter` after `h5_to_df` only when PONI q coverage was not
-available at H5-filter time.
-
-The filter reads `ponifile`, loads the PONI geometry with pyFAI, estimates the
-available detector q range without integrating the image, and keeps only rows
-where:
+Use `H5PoniGeometryCalculatorTransformer` before H5 session selection. It
+reads PONI metadata only, calculates session-level geometry, and does not
+decode GFRM data. `H5SessionSelectorTransformer` can then keep sessions where:
 
 ```text
 poni_q_max_nm_inv >= required_q_max_nm_inv
@@ -195,29 +189,25 @@ poni_q_max_nm_inv >= required_q_max_nm_inv
 Example:
 
 ```python
-from xrd_preprocessing import PoniQRangeFilter
-
-q_filter = PoniQRangeFilter(
-    required_q_max_nm_inv=23.0,
-    thickness_adjustment=True,
-    thickness_reference_column="calibrant_thickness_mm",
+from xrd_preprocessing import (
+    H5PoniGeometryCalculatorTransformer,
+    H5SessionFilter,
+    H5SessionSelectorTransformer,
 )
 
-df = q_filter.fit_transform(df)
+manifest = H5PoniGeometryCalculatorTransformer().fit_transform(archive_path)
+manifest = H5SessionSelectorTransformer(
+    filters=[H5SessionFilter("poni_q_max_nm_inv", op=">=", value=23.0)]
+).fit_transform(manifest)
 ```
 
-The filter adds:
+The geometry stage adds these session metadata fields:
 
 ```text
 poni_q_min_nm_inv
 poni_q_max_nm_inv
 poni_calculated_distance_m
-poni_q_range_pass
 ```
-
-If thickness correction will be used during `AzimuthalIntegration`, use the same
-thickness settings in `PoniQRangeFilter`. Otherwise the q-range decision and
-the integration geometry can disagree.
 
 ## SNR Filter
 
@@ -291,11 +281,11 @@ far from the requested q value.
 ## Standard Product Order
 
 ```text
+H5PoniGeometryCalculatorTransformer(PONI metadata only)
 H5SessionSelectorTransformer(product/user supplied attrs: date/status/PONI q/thickness)
 H5MeasurementSetAuditTransformer(optional metadata-only stage counts)
 H5ToDataFrameTransformer / h5_to_df
 ColumnValueFilter / MetadataFilter(optional audit only)
-PoniQRangeFilter(optional DataFrame-level check when H5 PONI q filter was unavailable)
 FaultyPixelDetector
 AzimuthalIntegration(error_model="poisson")
 SNRTransformer(snr_method="poisson")

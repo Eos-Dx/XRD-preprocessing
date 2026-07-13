@@ -185,7 +185,7 @@ def test_preprocessing_config_validation_rejects_missing_sections_and_raw_source
 
     config = load_preprocessing_config()
     config["raw_data"]["source"] = "bad"
-    with pytest.raises(ValueError, match="must be 'gfrm'"):
+    with pytest.raises(ValueError, match="must be included"):
         validate_preprocessing_config(config)
 
 
@@ -197,16 +197,10 @@ def test_preprocessing_config_validation_rejects_sample_column_mismatch():
         validate_preprocessing_config(config)
 
 
-def test_preprocessing_config_contract_rejects_non_gfrm_source_and_bad_ranges():
+def test_preprocessing_config_contract_rejects_unlisted_source_and_bad_ranges():
     config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
     config["raw_data"]["source"] = "npy"
-    config["raw_data"]["allowed_sources"] = ["npy"]
-    with pytest.raises(ValueError, match="must be 'gfrm'"):
-        validate_preprocessing_config(config)
-
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
-    config["raw_data"]["allowed_sources"] = ["gfrm", "npy"]
-    with pytest.raises(ValueError, match="allowed_sources must be exactly"):
+    with pytest.raises(ValueError, match="must be included"):
         validate_preprocessing_config(config)
 
     config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
@@ -238,7 +232,10 @@ def test_preprocessing_config_contract_rejects_non_gfrm_source_and_bad_ranges():
 
     config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
     config["snr"]["min_snr_db"] = 20.0
-    with pytest.raises(ValueError, match="snr.min_snr_db must be 18.0"):
+    validate_preprocessing_config(config)
+
+    config["snr"]["min_snr_db"] = "not-a-number"
+    with pytest.raises(ValueError, match="snr.min_snr_db must be numeric"):
         validate_preprocessing_config(config)
 
 

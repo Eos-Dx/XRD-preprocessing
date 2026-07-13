@@ -7,6 +7,7 @@ The purpose is to transform RAW Bruker GFRM detector frames into normalized
 
 ```text
 H5 container
+-> H5PoniGeometryCalculatorTransformer(PONI metadata only)
 -> H5SessionSelectorTransformer(product/user supplied attrs: date/status/PONI q/thickness coverage)
 -> H5MeasurementSetAuditTransformer(optional metadata-only stage counts)
 -> H5ToDataFrameTransformer
@@ -43,6 +44,7 @@ notebooks and scripts should prefer:
 ```python
 from xrd_preprocessing import (
     H5MeasurementSetAuditTransformer,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
     ProductColumnBuilder,
@@ -69,6 +71,7 @@ H5 archive movement should use a manifest flow:
 
 ```text
 H5 path
+-> H5PoniGeometryCalculatorTransformer
 -> H5SessionSelectorTransformer
 -> manifest with archive_path, all_session_df, selected session_df, h5_filters
 -> H5MeasurementSetAuditTransformer(optional audit)
@@ -190,10 +193,14 @@ Code:
 ```python
 from xrd_preprocessing import (
     H5MeasurementSetAuditTransformer,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionFilter,
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
 )
+
+geometry = H5PoniGeometryCalculatorTransformer()
+manifest = geometry.fit_transform("session.nxs.h5")
 
 selector = H5SessionSelectorTransformer(
     filters=[
@@ -212,7 +219,7 @@ selector = H5SessionSelectorTransformer(
     ],
     session_category="SAMPLE",
 )
-manifest = selector.fit_transform("session.nxs.h5")
+manifest = selector.fit_transform(manifest)
 
 audit = H5MeasurementSetAuditTransformer(
     stage_filters={"after_h5_filters": selector.filters},

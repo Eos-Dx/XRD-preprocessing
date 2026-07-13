@@ -93,10 +93,10 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
 
     source = str(config["raw_data"].get("source", "")).lower()
     allowed = {str(item).lower() for item in config["raw_data"].get("allowed_sources", [])}
-    if source != "gfrm":
-        raise ValueError("raw_data.source must be 'gfrm' for this preprocessing contract.")
-    if allowed != {"gfrm"}:
-        raise ValueError("raw_data.allowed_sources must be exactly ['gfrm'].")
+    if not source:
+        raise ValueError("raw_data.source is required.")
+    if source not in allowed:
+        raise ValueError("raw_data.source must be included in raw_data.allowed_sources.")
     thickness = config["integration"].get("thickness_correction", {})
     filters = config["filters"].get("thickness", {})
     sample_filter = filters.get("sample", {})
@@ -176,8 +176,10 @@ def _validate_thickness_requirements(
 def _validate_snr_config(snr: dict[str, Any]) -> None:
     if snr.get("method") != "poisson":
         raise ValueError("snr.method must be 'poisson'.")
-    if float(snr.get("min_snr_db", 0.0)) != 18.0:
-        raise ValueError("snr.min_snr_db must be 18.0 for this preprocessing contract.")
+    try:
+        float(snr["min_snr_db"])
+    except (KeyError, TypeError, ValueError) as exc:
+        raise ValueError("snr.min_snr_db must be numeric.") from exc
 
 
 def _looks_like_existing_path(source: str | Path) -> bool:

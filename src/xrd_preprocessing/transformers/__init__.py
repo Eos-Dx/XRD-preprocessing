@@ -3,6 +3,7 @@
 from .h5 import (
     H5BlobDataFrameTransformer,
     H5MeasurementSetAuditTransformer,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
 )
@@ -22,6 +23,7 @@ __all__ = [
     "DropColumnsTransformer",
     "H5BlobDataFrameTransformer",
     "H5MeasurementSetAuditTransformer",
+    "H5PoniGeometryCalculatorTransformer",
     "H5SessionSelectorTransformer",
     "H5ToDataFrameTransformer",
     "JoblibWriterTransformer",

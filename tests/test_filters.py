@@ -10,7 +10,6 @@ from xrd_preprocessing import (
     MetadataFilter,
     PatientFilter,
     PatientSpecimenValidityFilter,
-    PoniQRangeFilter,
     RadialProfileValueFilter,
     SNRFilter,
     SpecimenValidityFilter,
@@ -419,48 +418,6 @@ def test_estimate_poni_q_range_uses_poni_geometry():
 
     assert q_max > 0.6
     assert distance == pytest.approx(0.1)
-
-
-def test_poni_q_range_filter_keeps_rows_that_cover_requested_q_max():
-    image = np.zeros((16, 16), dtype=np.float32)
-    df = pd.DataFrame(
-        {
-            "sample_id": ["short", "long"],
-            "measurement_data": [image, image],
-            "ponifile": [_fake_poni(0.1), _fake_poni(1.0)],
-        }
-    )
-
-    filt = PoniQRangeFilter(required_q_max_nm_inv=0.5)
-    out = filt.transform(df)
-
-    assert out["sample_id"].tolist() == ["short"]
-    assert out["poni_q_range_pass"].tolist() == [True]
-    assert filt.stats_["rows_in"] == 2
-    assert filt.stats_["rows_pass"] == 1
-    assert filt.stats_["failed_ids"] == ["long"]
-
-
-def test_poni_q_range_filter_can_use_thickness_adjusted_distance():
-    image = np.zeros((16, 16), dtype=np.float32)
-    df = pd.DataFrame(
-        {
-            "sample_id": ["without_adjustment", "with_adjustment"],
-            "measurement_data": [image, image],
-            "ponifile": [_fake_poni(0.1), _fake_poni(0.1)],
-            "sample_thickness_mm": [11.0, 111.0],
-        }
-    )
-
-    filt = PoniQRangeFilter(
-        required_q_max_nm_inv=1.2,
-        thickness_adjustment=True,
-        thickness_reference_mm=11.0,
-    )
-    out = filt.transform(df)
-
-    assert out["sample_id"].tolist() == ["with_adjustment"]
-    assert out["poni_calculated_distance_m"].iloc[0] == pytest.approx(0.05)
 
 
 def test_radial_profile_value_filter_keeps_profiles_above_threshold_near_q():

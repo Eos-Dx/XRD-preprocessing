@@ -7,7 +7,7 @@ can be applied from session attrs:
 
 ```text
 combined_archive.h5
--> list_h5_sessions reads H5 attrs only
+-> H5PoniGeometryCalculatorTransformer reads H5 attrs and PONI metadata only
 -> H5SessionFilter selects session groups
 -> h5_to_df copies/opens selected sessions only
 -> measurement_data arrays are loaded
@@ -64,10 +64,14 @@ Use transformer objects when building product pipelines or notebooks:
 ```python
 from xrd_preprocessing import (
     H5MeasurementSetAuditTransformer,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionFilter,
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
 )
+
+geometry = H5PoniGeometryCalculatorTransformer()
+manifest = geometry.fit_transform(archive)
 
 selector = H5SessionSelectorTransformer(
     filters=[
@@ -77,7 +81,7 @@ selector = H5SessionSelectorTransformer(
     ],
     session_category="SAMPLE",
 )
-manifest = selector.fit_transform(archive)
+manifest = selector.fit_transform(manifest)
 
 audit = H5MeasurementSetAuditTransformer(
     stage_filters={"after_h5_filters": selector.filters},

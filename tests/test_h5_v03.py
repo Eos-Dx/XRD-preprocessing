@@ -11,7 +11,9 @@ sys.path.insert(0, "/Users/sad/dev/container/tests/v0_3")
 
 from xrd_preprocessing import (  # noqa: E402
     H5ContainerReader,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionFilter,
+    H5SessionSelectorTransformer,
     calibrant_thickness_h5_filters,
     filter_h5_session_df,
     filter_h5_sessions,
@@ -482,6 +484,39 @@ def test_h5_session_filters_can_use_poni_q_range_before_frame_loading(tmp_path):
     assert "h5_sample_all_sets_have_thickness" in session_df.columns
     assert session_df["h5_sample_all_sets_have_thickness"].tolist() == [True, True]
     assert selected_df["archive_session_name"].tolist() == ["sample_01_short"]
+
+
+def test_h5_poni_geometry_transformer_precedes_session_selection(tmp_path):
+    pytest.importorskip("container.v0_3")
+    from _factory_v0_3 import make_measurement, make_session, make_set
+    from container.v0_3 import build_session_container
+
+    raw = np.arange(16, dtype=np.float32).reshape(4, 4)
+    measurement = make_measurement(file_path="sample.gfrm", data=raw)
+    _, _, path = build_session_container(
+        make_session(
+            sets=[
+                make_set(
+                    measurements=[measurement],
+                    raw=raw,
+                    poni_text=fake_poni(0.1),
+                )
+            ]
+        ),
+        tmp_path,
+    )
+
+    geometry = H5PoniGeometryCalculatorTransformer()
+    manifest = geometry.fit_transform(path)
+    assert "measurement_data" not in manifest["all_session_df"].columns
+    assert geometry.stats_["sessions_with_finite_q_max"] == 1
+
+    selector = H5SessionSelectorTransformer(
+        filters=[H5SessionFilter("poni_q_max_nm_inv", op=">=", value=0.5)],
+        session_category="SAMPLE",
+    )
+    selected = selector.fit_transform(manifest)
+    assert len(selected["session_df"]) == 1
 
 
 def test_h5_session_filters_can_require_sample_thickness_before_frame_loading(

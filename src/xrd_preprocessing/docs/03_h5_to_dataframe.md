@@ -29,6 +29,7 @@ raw_file contains original vendor GFRM bytes
 from xrd_preprocessing import (
     H5ContainerReader,
     H5MeasurementSetAuditTransformer,
+    H5PoniGeometryCalculatorTransformer,
     H5SessionFilter,
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
@@ -100,6 +101,9 @@ Details are documented in
 Transformer manifest API for product pipelines:
 
 ```python
+geometry = H5PoniGeometryCalculatorTransformer()
+manifest = geometry.fit_transform("combined_archive.h5")
+
 selector = H5SessionSelectorTransformer(
     filters=[
         H5SessionFilter("session_uid", op="not_in", values=excluded_session_ids),
@@ -108,7 +112,7 @@ selector = H5SessionSelectorTransformer(
     ],
     session_category="SAMPLE",
 )
-manifest = selector.fit_transform("combined_archive.h5")
+manifest = selector.fit_transform(manifest)
 
 audit = H5MeasurementSetAuditTransformer(
     stage_filters={"after_h5_filters": selector.filters},

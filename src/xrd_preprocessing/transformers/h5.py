@@ -99,6 +99,55 @@ class H5SessionSelectorTransformer(TransformerMixin, BaseEstimator):
         return manifest
 
 
+class H5PoniGeometryCalculatorTransformer(TransformerMixin, BaseEstimator):
+    """Calculate session-level PONI geometry before detector-frame loading.
+
+    The resulting manifest contains ``all_session_df`` with
+    ``poni_q_min_nm_inv``, ``poni_q_max_nm_inv``, and
+    ``poni_calculated_distance_m``. The next H5 session selector can filter
+    this metadata before ``H5ToDataFrameTransformer`` decodes any GFRM data.
+    """
+
+    def fit(self, X: str | Path | Mapping[str, Any], y: Any = None):
+        _ = X
+        _ = y
+        return self
+
+    def transform(self, X: str | Path | Mapping[str, Any]) -> dict[str, Any]:
+        manifest = _manifest_from_input(X)
+        archive_path = _archive_path_from_manifest(manifest)
+        session_df = manifest.get("all_session_df")
+        if session_df is None:
+            session_df = list_h5_sessions(archive_path)
+
+        required_columns = (
+            "poni_q_min_nm_inv",
+            "poni_q_max_nm_inv",
+            "poni_calculated_distance_m",
+        )
+        missing = [column for column in required_columns if column not in session_df.columns]
+        if missing:
+            raise ValueError(
+                "H5 PONI geometry metadata is unavailable: " + ", ".join(missing)
+            )
+
+        q_max_values = pd.to_numeric(session_df["poni_q_max_nm_inv"], errors="coerce")
+        self.session_df_ = session_df.copy()
+        self.stats_ = {
+            "transformer": "h5_poni_geometry_calculator",
+            "sessions": int(len(session_df)),
+            "sessions_with_finite_q_max": int(np.isfinite(q_max_values).sum()),
+        }
+        manifest.update(
+            {
+                "archive_path": archive_path,
+                "all_session_df": self.session_df_,
+                "h5_poni_geometry_stats": self.stats_,
+            }
+        )
+        return manifest
+
+
 class H5MeasurementSetAuditTransformer(TransformerMixin, BaseEstimator):
     """Build H5 measurement-set audit stages without detector-frame loading."""
 
