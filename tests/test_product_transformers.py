@@ -187,7 +187,7 @@ def test_q_range_drop_columns_and_required_columns_transformers():
     checked = RequiredColumnsTransformer(
         {
             "sample_thickness_mm": (0.0, None),
-            "calibrant_thickness_mm": (10.0, 40.0),
+            "calibrant_thickness_mm": (2.0, 40.0),
         }
     ).fit_transform(df)
     ranged = ConstantQRangeTransformer(q_min=2.0, q_max=23.0).fit_transform(checked)
@@ -236,7 +236,7 @@ def test_required_columns_transformer_raises_for_invalid_calibrant_thickness():
     df = pd.DataFrame({"calibrant_thickness_mm": [41.0]})
 
     with pytest.raises(ValueError, match="Invalid values"):
-        RequiredColumnsTransformer({"calibrant_thickness_mm": (10.0, 40.0)}).transform(
+        RequiredColumnsTransformer({"calibrant_thickness_mm": (2.0, 40.0)}).transform(
             df
         )
 

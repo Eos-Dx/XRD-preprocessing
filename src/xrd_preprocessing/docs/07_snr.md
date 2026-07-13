@@ -7,7 +7,7 @@ Use it after azimuthal integration with pyFAI sigma:
 ```python
 AzimuthalIntegration(error_model="poisson")
 SNRTransformer(snr_method="poisson")
-SNRFilter(min_snr_db=20.0)
+SNRFilter(min_snr_db=18.0)
 ```
 
 Input columns:
@@ -61,14 +61,14 @@ If profile intensity has fewer than two points, SNR raises an error.
 Default:
 
 ```python
-SNRFilter(min_snr_db=20.0)
+SNRFilter(min_snr_db=18.0)
 ```
 
 Rule:
 
 ```text
-keep row when snr_db >= 20 dB
-drop row when snr_db is NaN or snr_db < 20 dB
+keep row when snr_db >= 18 dB
+drop row when snr_db is NaN or snr_db < 18 dB
 ```
 
 `SNRFilter` is a thin `ColumnValueFilter` alias. It does not write SNR-specific
@@ -89,12 +89,12 @@ Use a separate stats function when audit output is needed:
 ```python
 from xrd_preprocessing import SNRFilter, snr_filter_statistics
 
-filtered = SNRFilter(min_snr_db=20.0).fit_transform(df)
+filtered = SNRFilter(min_snr_db=18.0).fit_transform(df)
 stats = snr_filter_statistics(
     before_df=df,
     after_df=filtered,
     snr_column="snr_db",
-    min_snr_db=20.0,
+    min_snr_db=18.0,
 )
 ```
 
@@ -105,6 +105,6 @@ GFRM -> photons
 FaultyPixelDetector, optional
 AzimuthalIntegration(error_model="poisson")
 SNRTransformer(snr_method="poisson")
-SNRFilter(min_snr_db=20.0)
+SNRFilter(min_snr_db=18.0)
 QRangeValueNormalizer(q_min=6.7, q_max=7.1, statistic="median")
 ```

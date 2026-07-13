@@ -15,26 +15,16 @@ io:
   input_h5_path: ""
   output_joblib_path: ""
 
-# Raw detector source. GFRM is the preferred product source when vendor bytes
-# are available. NPY/TIFF are explicit alternatives for synthetic tests or
-# controlled H5 blobs.
+# Raw detector source. Product preprocessing uses original GFRM vendor bytes.
 raw_data:
   source: gfrm
   location: h5_blob
   allowed_sources:
     - gfrm
-    - npy
-    - tiff
   h5_dataset_candidates:
     gfrm:
       - raw_file
       - artifacts/gfrm
-    npy:
-      - raw/data
-      - processed/data
-    tiff:
-      - raw/tiff
-      - raw_file
 
 metadata:
   keep: all
@@ -69,7 +59,7 @@ filters:
   required_q_max_nm_inv: 23.0
   require_sample_thickness_mm: true
   require_calibrant_thickness_mm: true
-  calibrant_thickness_range_mm: [10.0, 40.0]
+  calibrant_thickness_range_mm: [2.0, 40.0]
   thickness:
     sample:
       column: sample_thickness_mm
@@ -78,7 +68,7 @@ filters:
     calibrant:
       column: calibrant_thickness_mm
       require: true
-      min_mm: 10.0
+      min_mm: 2.0
       max_mm: 40.0
 
 labels:
@@ -132,7 +122,7 @@ integration:
     calibrant_thickness_column: calibrant_thickness_mm
     require_sample_thickness: true
     require_calibrant_thickness: true
-    calibrant_thickness_range_mm: [10.0, 40.0]
+    calibrant_thickness_range_mm: [2.0, 40.0]
 
 snr:
   method: poisson

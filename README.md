@@ -26,7 +26,7 @@ H5 container
 -> FaultyPixelDetector
 -> AzimuthalIntegration(error_model="poisson", thickness_reference_column="calibrant_thickness_mm")
 -> SNRTransformer(snr_method="poisson")
--> SNRFilter(min_snr_db=20.0)
+-> SNRFilter(min_snr_db=18.0)
 -> PatientSpecimenValidityFilter
 -> QRangeValueNormalizer(q_min=6.7, q_max=7.1, statistic="median")
 -> RadialProfileValueFilter(optional product signal gate)
@@ -97,14 +97,15 @@ pipeline:
 ```
 
 Each `transformer` must be in the explicit XRD-preprocessing transformer
-registry. Products can add, remove, disable, or reorder product steps in YAML
-without hardcoding the route in product code. `$ref` resolves values from the
-loaded config after `extends` is merged. `extends` can be one YAML file or an
-ordered list of YAML files; later files override earlier files. `$concat`
-appends resolved lists and scalars; use it when a shared base owns common
-output columns and a branch adds only branch-specific columns. Any step or
-nested parameter item can define `enabled: false` or
-`enabled: {$ref: some.boolean.flag}`. Step names must be unique.
+registry. Concrete product branch YAMLs must preserve the canonical ordered
+step list packaged in `preprocessing_branch_config_template.yaml`; the loader
+rejects missing, renamed, or reordered steps. YAML may set transformer
+parameters and disable supported conditional filters, but cannot change stage
+order. `$ref` resolves values from the loaded config after `extends` is merged.
+`extends` can be one YAML file or an ordered list of YAML files; later files
+override earlier files. `$concat` appends resolved lists and scalars; use it
+when a shared base owns common output columns and a branch adds only
+branch-specific columns.
 
 Transformer module layout:
 
@@ -122,8 +123,23 @@ src/xrd_preprocessing/configs/preprocessing_config_template.yaml
   commented combined multi-branch YAML template
 
 src/xrd_preprocessing/configs/preprocessing_branch_config_template.yaml
-  commented branch-specific YAML template used by current Aramis configs
+  executable branch-specific YAML template used by current Aramis configs
 ```
+
+Concrete branch YAML requirements:
+
+```text
+raw_data.source: gfrm
+raw_data.allowed_sources: [gfrm]
+calibrant thickness range: within 2.0 to 40.0 mm and identical in filters/integration
+snr.method: poisson
+snr.min_snr_db: 18.0
+pipeline.steps: complete canonical order, validated before execution
+```
+
+`preprocessing_config_template.yaml` retains the combined one-to-one/
+one-to-many policy reference. Start a runnable product route from
+`preprocessing_branch_config_template.yaml`.
 
 Protocol/spectrum boundary:
 

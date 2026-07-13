@@ -76,7 +76,7 @@ pipeline = Pipeline(
             "snapshot_after_snr",
             RadialProfileSnapshot("after_snr", enabled=save_pipeline_stages),
         ),
-        ("snr_filter", SNRFilter(min_snr_db=20.0)),
+        ("snr_filter", SNRFilter(min_snr_db=18.0)),
         (
             "clinical_validity",
             PatientSpecimenValidityFilter(

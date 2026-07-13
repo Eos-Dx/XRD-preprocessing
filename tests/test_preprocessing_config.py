@@ -10,6 +10,7 @@ import xrd_preprocessing.config as config_module
 from xrd_preprocessing import (
     DEFAULT_PREPROCESSING_CONFIG,
     H5SessionFilter,
+    build_pipeline_from_config,
     available_preprocessing_configs,
     filter_h5_session_df,
     load_preprocessing_config,
@@ -29,7 +30,7 @@ def test_bundled_preprocessing_template_contract():
     assert config["preprocessing"]["version"] == "0.1-template"
     assert config["raw_data"]["source"] == "gfrm"
     assert "io" in config
-    assert config["raw_data"]["allowed_sources"] == ["gfrm", "npy", "tiff"]
+    assert config["raw_data"]["allowed_sources"] == ["gfrm"]
     assert config["integration"]["npt"] == 100
     assert config["snr"]["min_snr_db"] == 18.0
     assert config["filters"]["thickness"]["calibrant"]["column"] == (
@@ -38,6 +39,7 @@ def test_bundled_preprocessing_template_contract():
     assert config["integration"]["thickness_correction"][
         "calibrant_thickness_column"
     ] == "calibrant_thickness_mm"
+    assert config["filters"]["calibrant_thickness_range_mm"] == [2.0, 40.0]
 
 
 def test_bundled_branch_preprocessing_template_contract():
@@ -59,6 +61,13 @@ def test_bundled_branch_preprocessing_template_contract():
     assert config["integration"]["thickness_correction"][
         "calibrant_thickness_column"
     ] == "calibrant_thickness_mm"
+    assert config["snr"]["min_snr_db"] == 18.0
+    assert config["pipeline"]["steps"][0]["name"] == "h5_to_df"
+    assert config["pipeline"]["steps"][-1]["name"] == "keep_columns"
+
+    pipeline = build_pipeline_from_config(config)
+    assert pipeline.steps[0][0] == "h5_to_df"
+    assert pipeline.steps[-1][0] == "keep_columns"
 
 
 def test_preprocessing_config_validation_rejects_column_mismatch():
@@ -70,16 +79,7 @@ def test_preprocessing_config_validation_rejects_column_mismatch():
 
 
 def test_preprocessing_config_validation_accepts_branch_specific_contract():
-    config = load_preprocessing_config()
-    config.pop("one_to_one")
-    config.pop("one_to_many")
-    config["aramis_preprocessing"] = {"branch": "one_to_one"}
-    config["branch_settings"] = {
-        "specimen_status_keep": ["BENIGN", "CANCER", "NORMAL"],
-        "min_measurements_per_specimen_after_snr": 1,
-        "min_specimens_per_patient_after_snr": 2,
-    }
-
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
     validate_preprocessing_config(config)
 
 
@@ -185,7 +185,7 @@ def test_preprocessing_config_validation_rejects_missing_sections_and_raw_source
 
     config = load_preprocessing_config()
     config["raw_data"]["source"] = "bad"
-    with pytest.raises(ValueError, match="not in allowed_sources"):
+    with pytest.raises(ValueError, match="must be 'gfrm'"):
         validate_preprocessing_config(config)
 
 
@@ -194,6 +194,69 @@ def test_preprocessing_config_validation_rejects_sample_column_mismatch():
     config["filters"]["thickness"]["sample"]["column"] = "wrong_thickness"
 
     with pytest.raises(ValueError, match="Sample-thickness"):
+        validate_preprocessing_config(config)
+
+
+def test_preprocessing_config_contract_rejects_non_gfrm_source_and_bad_ranges():
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["raw_data"]["source"] = "npy"
+    config["raw_data"]["allowed_sources"] = ["npy"]
+    with pytest.raises(ValueError, match="must be 'gfrm'"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["raw_data"]["allowed_sources"] = ["gfrm", "npy"]
+    with pytest.raises(ValueError, match="allowed_sources must be exactly"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["integration"]["thickness_correction"]["calibrant_thickness_range_mm"] = [
+        10.0,
+        40.0,
+    ]
+    with pytest.raises(ValueError, match="differs from integration thickness range"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["filters"]["calibrant_thickness_range_mm"] = [1.0, 40.0]
+    config["integration"]["thickness_correction"]["calibrant_thickness_range_mm"] = [
+        1.0,
+        40.0,
+    ]
+    with pytest.raises(ValueError, match="within 2.0 to 40.0 mm"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["filters"]["thickness"]["calibrant"]["min_mm"] = 10.0
+    with pytest.raises(ValueError, match="min/max differs"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["integration"]["thickness_correction"]["enabled"] = False
+    with pytest.raises(ValueError, match="thickness_correction.enabled"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["snr"]["min_snr_db"] = 20.0
+    with pytest.raises(ValueError, match="snr.min_snr_db must be 18.0"):
+        validate_preprocessing_config(config)
+
+
+def test_preprocessing_config_contract_rejects_changed_pipeline_order_or_step():
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    steps = config["pipeline"]["steps"]
+    steps[11], steps[12] = steps[12], steps[11]
+    with pytest.raises(ValueError, match="canonical preprocessing order"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["pipeline"]["steps"].pop()
+    with pytest.raises(ValueError, match="canonical preprocessing order"):
+        validate_preprocessing_config(config)
+
+    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config["pipeline"]["steps"][0]["transformer"] = "H5BlobDataFrameTransformer"
+    with pytest.raises(ValueError, match="must use transformer"):
         validate_preprocessing_config(config)
 
 

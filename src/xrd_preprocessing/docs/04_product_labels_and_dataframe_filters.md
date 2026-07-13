@@ -230,7 +230,7 @@ Default:
 ```python
 from xrd_preprocessing import SNRFilter
 
-snr_filter = SNRFilter(min_snr_db=20.0)
+snr_filter = SNRFilter(min_snr_db=18.0)
 ```
 
 Default SNR column is `snr_db`.
@@ -250,7 +250,7 @@ Audit counts are separate from filtering:
 ```python
 from xrd_preprocessing import SNRFilter, snr_filter_statistics
 
-filtered = SNRFilter(min_snr_db=20.0).fit_transform(df)
+filtered = SNRFilter(min_snr_db=18.0).fit_transform(df)
 stats = snr_filter_statistics(df, filtered)
 ```
 
@@ -299,7 +299,7 @@ PoniQRangeFilter(optional DataFrame-level check when H5 PONI q filter was unavai
 FaultyPixelDetector
 AzimuthalIntegration(error_model="poisson")
 SNRTransformer(snr_method="poisson")
-SNRFilter(min_snr_db=20.0)
+SNRFilter(min_snr_db=18.0)
 PatientSpecimenValidityFilter
 QRangeValueNormalizer(q_min=6.7, q_max=7.1, statistic="median")
 RadialProfileValueFilter(optional product signal gate)

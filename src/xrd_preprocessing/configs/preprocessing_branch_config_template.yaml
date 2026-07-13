@@ -28,26 +28,16 @@ io:
   input_h5_path: ""
   output_joblib_path: ""
 
-# Raw data source contract. Product runs should use GFRM when original vendor
-# bytes are present. NPY/TIFF are allowed only when explicitly declared, for
-# synthetic tests or controlled non-GFRM containers.
+# Raw data source contract. Product runs use original GFRM vendor bytes.
 raw_data:
   source: gfrm
   location: h5_blob
   allowed_sources:
     - gfrm
-    - npy
-    - tiff
   h5_dataset_candidates:
     gfrm:
       - raw_file
       - artifacts/gfrm
-    npy:
-      - raw/data
-      - processed/data
-    tiff:
-      - raw/tiff
-      - raw_file
 
 metadata:
   keep: all
@@ -58,6 +48,7 @@ metadata:
   drop_payload_columns: true
   keep_payload_columns: []
   output_columns: []
+  keep_columns_errors: raise
 
 # H5-level filters run before detector arrays are loaded.
 # `quality_exclusions` is the preferred product QC contract: exclude bad
@@ -68,6 +59,11 @@ metadata:
 # cohorts; concrete product code decides whether to use it at H5 level.
 # Thickness fields must match `integration.thickness_correction`.
 filters:
+  date_filter:
+    enabled: false
+    column: started_at
+    op: date>=
+    value: 2026-01-01
   quality_exclusions:
     enabled: false
     reason_doc: ""
@@ -87,7 +83,7 @@ filters:
   require_calibrant_thickness_mm: true
   require_biopsy: false
   biopsy_column: biopsy
-  calibrant_thickness_range_mm: [10.0, 40.0]
+  calibrant_thickness_range_mm: [2.0, 40.0]
   thickness:
     sample:
       column: sample_thickness_mm
@@ -96,10 +92,14 @@ filters:
     calibrant:
       column: calibrant_thickness_mm
       require: true
-      min_mm: 10.0
+      min_mm: 2.0
       max_mm: 40.0
 
 labels:
+  product_column_builder:
+    cancer_values: [CANCER, ATYPICAL, PRE_CANCEROUS]
+    benign_values: [BENIGN]
+    normal_values: [NORMAL]
   grouping:
     BENIGN: BENIGN
     CANCER: CANCER
@@ -115,12 +115,20 @@ branch_settings:
   # Branch-only extra columns appended to metadata.output_columns with `$concat`.
   # Example: one-to-one can add one_to_one_pair_type; one-to-many can keep [].
   output_columns: []
+  filter_by_specimen_status: true
+  filter_by_product_status_group: true
+  require_biopsy_rows: false
+  require_biopsy_patient: false
+  require_patient_pair: true
   specimen_status_keep:
     - BENIGN
     - CANCER
     - NORMAL
     - ATYPICAL
     - PRE_CANCEROUS
+  product_status_group_keep:
+    - BENIGN
+    - CANCER
   patient_pair_keep:
     - [BENIGN, CANCER]
     - [BENIGN, NORMAL]
@@ -145,7 +153,7 @@ integration:
     calibrant_thickness_column: calibrant_thickness_mm
     require_sample_thickness: true
     require_calibrant_thickness: true
-    calibrant_thickness_range_mm: [10.0, 40.0]
+    calibrant_thickness_range_mm: [2.0, 40.0]
 
 snr:
   method: poisson
@@ -163,5 +171,171 @@ normalization:
 
 # Optional post-normalization signal gate on the radial profile.
 profile_gate:
+  enabled: true
   q_nm_inv: 14.0
   min_value: 2.0
+
+# Mandatory product transformer order. Product YAML may change declared
+# parameters and disable supported conditional filters, but must not reorder or
+# remove stages. This is validated by load_preprocessing_config(...).
+pipeline:
+  steps:
+    - name: h5_to_df
+      transformer: H5ToDataFrameTransformer
+      params:
+        data_preference: {$ref: raw_data.source}
+        drop_missing_sample_thickness: {$ref: filters.require_sample_thickness_mm}
+        session_category: SAMPLE
+        set_category: SAMPLE
+        h5_filters:
+          - enabled: {$ref: filters.date_filter.enabled}
+            column: {$ref: filters.date_filter.column}
+            op: {$ref: filters.date_filter.op}
+            value: {$ref: filters.date_filter.value}
+          - enabled: {$ref: filters.quality_exclusions.enabled}
+            column: {$ref: filters.quality_exclusions.primary_key.column}
+            op: not in
+            values: {$ref: filters.quality_exclusions.primary_key.excluded_values}
+            fallback:
+              column: {$ref: filters.quality_exclusions.fallback_date.column}
+              op: date not in
+              values: {$ref: filters.quality_exclusions.fallback_date.excluded_dates}
+          - enabled: {$ref: branch_settings.require_biopsy_rows}
+            column: {$ref: filters.biopsy_column}
+            op: ==
+            value: true
+          - enabled: {$ref: branch_settings.filter_by_specimen_status}
+            column: specimen_status
+            op: in
+            values: {$ref: branch_settings.specimen_status_keep}
+          - column: calibrant_thickness_mm
+            op: notna
+          - column: calibrant_thickness_mm
+            op: '>='
+            value: {$ref: filters.calibrant_thickness_range_mm.0}
+          - column: calibrant_thickness_mm
+            op: '<='
+            value: {$ref: filters.calibrant_thickness_range_mm.1}
+        measurement_filters:
+          - column: position
+            op: in
+            values: {$ref: filters.measurement_positions}
+    - name: product_columns
+      transformer: ProductColumnBuilder
+      params:
+        cancer_values: {$ref: labels.product_column_builder.cancer_values}
+        benign_values: {$ref: labels.product_column_builder.benign_values}
+        normal_values: {$ref: labels.product_column_builder.normal_values}
+    - name: q_range_filter
+      transformer: ColumnValueFilter
+      params:
+        column: poni_q_max_nm_inv
+        op: '>='
+        value: {$ref: filters.required_q_max_nm_inv}
+    - name: position_filter
+      transformer: ColumnValueFilter
+      params:
+        column: position
+        op: in
+        values: {$ref: filters.measurement_positions}
+    - name: sample_thickness_filter
+      transformer: ColumnValueFilter
+      params:
+        column: {$ref: filters.thickness.sample.column}
+        op: '>'
+        value: {$ref: filters.thickness.sample.min_mm}
+    - name: calibrant_thickness_filter
+      transformer: ColumnValueFilter
+      params:
+        column: {$ref: filters.thickness.calibrant.column}
+        op: between
+        lower: {$ref: filters.thickness.calibrant.min_mm}
+        upper: {$ref: filters.thickness.calibrant.max_mm}
+    - name: biopsy_filter
+      transformer: ColumnValueFilter
+      enabled: {$ref: branch_settings.require_biopsy_rows}
+      params:
+        column: {$ref: filters.biopsy_column}
+        op: ==
+        value: true
+    - name: patient_biopsy_filter
+      transformer: GroupValueFilter
+      enabled: {$ref: branch_settings.require_biopsy_patient}
+      params:
+        group_column: patientId
+        column: {$ref: filters.biopsy_column}
+        op: ==
+        value: true
+    - name: specimen_status_filter
+      transformer: ColumnValueFilter
+      enabled: {$ref: branch_settings.filter_by_specimen_status}
+      params:
+        column: specimen_status
+        op: in
+        values: {$ref: branch_settings.specimen_status_keep}
+    - name: product_status_filter
+      transformer: ProductStatusGroupFilter
+      enabled: {$ref: branch_settings.filter_by_product_status_group}
+      params:
+        allowed: {$ref: branch_settings.product_status_group_keep}
+    - name: paired_patient_filter
+      transformer: PairedGroupFilter
+      enabled: {$ref: branch_settings.require_patient_pair}
+      params:
+        allowed_pairs: {$ref: branch_settings.patient_pair_keep}
+    - name: faulty_pixels
+      transformer: FaultyPixelDetector
+      params:
+        bright_pixel_min_value: 500.0
+        exclude_beam_center_radius: 0.04
+    - name: interpolation_q_range
+      transformer: ConstantQRangeTransformer
+      params:
+        q_min: {$ref: integration.q_range_nm_inv.0}
+        q_max: {$ref: integration.q_range_nm_inv.1}
+    - name: azimuthal_integration
+      transformer: AzimuthalIntegration
+      params:
+        npt: {$ref: integration.npt}
+        calibration_mode: poni
+        mask_column: faulty_pixel_mask
+        error_model: {$ref: integration.error_model}
+        thickness_adjustment: {$ref: integration.thickness_correction.enabled}
+        require_thickness_adjustment: {$ref: integration.thickness_correction.enabled}
+        sample_thickness_column: {$ref: integration.thickness_correction.sample_thickness_column}
+        thickness_reference_column: {$ref: integration.thickness_correction.calibrant_thickness_column}
+    - name: snr
+      transformer: SNRTransformer
+      params:
+        snr_method: {$ref: snr.method}
+    - name: snr_filter
+      transformer: SNRFilter
+      params:
+        min_snr_db: {$ref: snr.min_snr_db}
+    - name: specimen_validity
+      transformer: PatientSpecimenValidityFilter
+      params:
+        min_measurements_per_specimen: {$ref: branch_settings.min_measurements_per_specimen_after_snr}
+        min_specimens_per_patient: {$ref: branch_settings.min_specimens_per_patient_after_snr}
+    - name: normalization
+      transformer: QRangeValueNormalizer
+      params:
+        q_min: {$ref: normalization.q_range_nm_inv.0}
+        q_max: {$ref: normalization.q_range_nm_inv.1}
+        statistic: {$ref: normalization.statistic}
+        save_initial_data: {$ref: normalization.save_initial_data}
+    - name: profile_gate
+      transformer: RadialProfileValueFilter
+      enabled: {$ref: profile_gate.enabled}
+      params:
+        q_value_nm_inv: {$ref: profile_gate.q_nm_inv}
+        threshold: {$ref: profile_gate.min_value}
+        op: '>'
+    - name: keep_columns
+      transformer: KeepColumnsTransformer
+      params:
+        columns:
+          $concat:
+            - {$ref: metadata.output_columns}
+            - {$ref: branch_settings.output_columns}
+        errors: {$ref: metadata.keep_columns_errors}

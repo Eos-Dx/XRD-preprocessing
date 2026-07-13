@@ -103,6 +103,11 @@ Optional product cohort fields such as `filters.require_biopsy` and
 `filters.biopsy_column` belong in the concrete product YAML. Product code may
 apply them through H5 filters before detector arrays are loaded.
 
+Concrete product branch YAMLs preserve the packaged canonical stage order. They
+may change declared parameters and disable supported filters, but cannot add,
+remove, rename, or reorder steps. The loader rejects an invalid route before
+it reaches a transformer.
+
 Product wrappers should also use the YAML `io` block:
 
 ```text
@@ -573,7 +578,7 @@ snr_method_used
 What happens:
 
 ```text
-rows with finite snr_db < 20 are removed
+rows with finite snr_db < 18 are removed
 missing or invalid SNR fails earlier in SNRTransformer
 ```
 
@@ -584,14 +589,14 @@ downstream product features should be calculated only on profiles passing QC
 ```
 
 ```python
-SNRFilter(min_snr_db=20.0)
+SNRFilter(min_snr_db=18.0)
 ```
 
 Rule:
 
 ```text
-keep finite snr_db >= 20
-drop NaN or snr_db < 20
+keep finite snr_db >= 18
+drop NaN or snr_db < 18
 ```
 
 ## 8. Patient / Specimen Validity Filter
@@ -752,7 +757,7 @@ pipeline = Pipeline(
             "snapshot_after_snr",
             RadialProfileSnapshot("after_snr", enabled=save_pipeline_stages),
         ),
-        ("snr_filter", SNRFilter(min_snr_db=20.0)),
+        ("snr_filter", SNRFilter(min_snr_db=18.0)),
         (
             "clinical_validity",
             PatientSpecimenValidityFilter(

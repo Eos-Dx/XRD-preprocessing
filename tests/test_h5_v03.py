@@ -301,7 +301,7 @@ def test_calibrant_thickness_h5_filters():
     filters = calibrant_thickness_h5_filters()
     assert [(item.column, item.op, item.value) for item in filters] == [
         ("calibrant_thickness_mm", "notna", None),
-        ("calibrant_thickness_mm", ">=", 10.0),
+        ("calibrant_thickness_mm", ">=", 2.0),
         ("calibrant_thickness_mm", "<=", 40.0),
     ]
 

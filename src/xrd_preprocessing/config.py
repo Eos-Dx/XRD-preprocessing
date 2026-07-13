@@ -25,6 +25,32 @@ REQUIRED_PREPROCESSING_CONFIG_SECTIONS = (
 REQUIRED_COMBINED_BRANCH_SECTIONS = ("one_to_many", "one_to_one")
 REQUIRED_BRANCH_SPECIFIC_SECTIONS = ("branch_settings",)
 
+# Concrete product branch YAMLs use this ordered transformer route. Steps can
+# be disabled only where their YAML entry explicitly supports it; they cannot
+# be removed or reordered because that changes the preprocessing contract.
+CANONICAL_BRANCH_PIPELINE = (
+    ("h5_to_df", "H5ToDataFrameTransformer"),
+    ("product_columns", "ProductColumnBuilder"),
+    ("q_range_filter", "ColumnValueFilter"),
+    ("position_filter", "ColumnValueFilter"),
+    ("sample_thickness_filter", "ColumnValueFilter"),
+    ("calibrant_thickness_filter", "ColumnValueFilter"),
+    ("biopsy_filter", "ColumnValueFilter"),
+    ("patient_biopsy_filter", "GroupValueFilter"),
+    ("specimen_status_filter", "ColumnValueFilter"),
+    ("product_status_filter", "ProductStatusGroupFilter"),
+    ("paired_patient_filter", "PairedGroupFilter"),
+    ("faulty_pixels", "FaultyPixelDetector"),
+    ("interpolation_q_range", "ConstantQRangeTransformer"),
+    ("azimuthal_integration", "AzimuthalIntegration"),
+    ("snr", "SNRTransformer"),
+    ("snr_filter", "SNRFilter"),
+    ("specimen_validity", "PatientSpecimenValidityFilter"),
+    ("normalization", "QRangeValueNormalizer"),
+    ("profile_gate", "RadialProfileValueFilter"),
+    ("keep_columns", "KeepColumnsTransformer"),
+)
+
 
 def available_preprocessing_configs() -> list[str]:
     """Return bundled preprocessing config contract names."""
@@ -87,10 +113,17 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
         branch = config.get("aramis_preprocessing", {}).get("branch")
         if branch is not None and branch not in {"one_to_one", "one_to_many"}:
             raise ValueError(f"Unknown branch-specific preprocessing branch: {branch}")
+
+    is_concrete_branch = "aramis_preprocessing" in config and has_branch_specific
+    if is_concrete_branch:
+        _validate_canonical_branch_pipeline(config)
+
     source = str(config["raw_data"].get("source", "")).lower()
     allowed = {str(item).lower() for item in config["raw_data"].get("allowed_sources", [])}
-    if allowed and source not in allowed:
-        raise ValueError(f"raw_data.source={source!r} is not in allowed_sources.")
+    if source != "gfrm":
+        raise ValueError("raw_data.source must be 'gfrm' for this preprocessing contract.")
+    if allowed != {"gfrm"}:
+        raise ValueError("raw_data.allowed_sources must be exactly ['gfrm'].")
     thickness = config["integration"].get("thickness_correction", {})
     filters = config["filters"].get("thickness", {})
     sample_filter = filters.get("sample", {})
@@ -107,6 +140,84 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
         raise ValueError(
             "Calibrant-thickness filter column differs from integration column."
         )
+    if is_concrete_branch:
+        _validate_calibrant_thickness_range(config["filters"], thickness)
+        _validate_thickness_requirements(config["filters"], thickness)
+        _validate_snr_config(config["snr"])
+
+
+def _validate_canonical_branch_pipeline(config: dict[str, Any]) -> None:
+    pipeline = config.get("pipeline")
+    if not isinstance(pipeline, dict) or not isinstance(pipeline.get("steps"), list):
+        raise ValueError("Concrete branch preprocessing config requires pipeline.steps.")
+
+    steps = pipeline["steps"]
+    expected_names = [name for name, _ in CANONICAL_BRANCH_PIPELINE]
+    names = [str(step.get("name", "")) for step in steps if isinstance(step, dict)]
+    if names != expected_names:
+        raise ValueError(
+            "pipeline.steps must use the canonical preprocessing order: "
+            + " -> ".join(expected_names)
+        )
+    for step, (name, transformer) in zip(steps, CANONICAL_BRANCH_PIPELINE, strict=True):
+        if not isinstance(step, dict) or step.get("transformer") != transformer:
+            raise ValueError(
+                f"pipeline step {name!r} must use transformer {transformer!r}."
+            )
+
+
+def _validate_calibrant_thickness_range(
+    filters: dict[str, Any],
+    thickness: dict[str, Any],
+) -> None:
+    filter_range = filters.get("calibrant_thickness_range_mm")
+    integration_range = thickness.get("calibrant_thickness_range_mm")
+    if filter_range != integration_range:
+        raise ValueError(
+            "filters.calibrant_thickness_range_mm differs from integration thickness range."
+        )
+    if not isinstance(filter_range, list) or len(filter_range) != 2:
+        raise ValueError("calibrant thickness range must be [min_mm, max_mm].")
+    lower, upper = (float(value) for value in filter_range)
+    if lower < 2.0 or upper > 40.0 or lower >= upper:
+        raise ValueError("calibrant thickness range must stay within 2.0 to 40.0 mm.")
+
+    calibrant_filter = filters.get("thickness", {}).get("calibrant", {})
+    if [calibrant_filter.get("min_mm"), calibrant_filter.get("max_mm")] != filter_range:
+        raise ValueError(
+            "filters.thickness.calibrant min/max differs from calibrant thickness range."
+        )
+
+
+def _validate_thickness_requirements(
+    filters: dict[str, Any],
+    thickness: dict[str, Any],
+) -> None:
+    sample_filter = filters.get("thickness", {}).get("sample", {})
+    calibrant_filter = filters.get("thickness", {}).get("calibrant", {})
+    expected = (
+        filters.get("require_sample_thickness_mm"),
+        sample_filter.get("require"),
+        thickness.get("require_sample_thickness"),
+    )
+    if expected != (True, True, True):
+        raise ValueError("sample thickness must be required by filters and integration.")
+    expected = (
+        filters.get("require_calibrant_thickness_mm"),
+        calibrant_filter.get("require"),
+        thickness.get("require_calibrant_thickness"),
+    )
+    if expected != (True, True, True):
+        raise ValueError("calibrant thickness must be required by filters and integration.")
+    if thickness.get("enabled") is not True:
+        raise ValueError("integration.thickness_correction.enabled must be true.")
+
+
+def _validate_snr_config(snr: dict[str, Any]) -> None:
+    if snr.get("method") != "poisson":
+        raise ValueError("snr.method must be 'poisson'.")
+    if float(snr.get("min_snr_db", 0.0)) != 18.0:
+        raise ValueError("snr.min_snr_db must be 18.0 for this preprocessing contract.")
 
 
 def _looks_like_existing_path(source: str | Path) -> bool:

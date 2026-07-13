@@ -210,7 +210,7 @@ Calibrant thickness metadata can also be checked before `h5_to_df`:
 from xrd_preprocessing import calibrant_thickness_h5_filters
 
 h5_filters = [
-    *calibrant_thickness_h5_filters(min_mm=10.0, max_mm=40.0),
+    *calibrant_thickness_h5_filters(min_mm=2.0, max_mm=40.0),
 ]
 ```
 
