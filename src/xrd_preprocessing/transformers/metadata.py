@@ -287,13 +287,11 @@ class JoblibWriterTransformer(TransformerMixin, BaseEstimator):
         output_path: str | Path | None = None,
         *,
         artifact: bool = False,
-        preprocessing_config: dict[str, Any] | None = None,
         preprocessing_config_text: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         self.output_path = output_path
         self.artifact = artifact
-        self.preprocessing_config = preprocessing_config
         self.preprocessing_config_text = preprocessing_config_text
         self.metadata = metadata
         self.output_path_: Path | None = None
@@ -312,7 +310,6 @@ class JoblibWriterTransformer(TransformerMixin, BaseEstimator):
                 save_preprocessing_artifact(
                     X,
                     output_path,
-                    preprocessing_config=self.preprocessing_config,
                     preprocessing_config_text=self.preprocessing_config_text,
                     metadata=self.metadata,
                 )

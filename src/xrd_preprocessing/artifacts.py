@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from hashlib import sha256
 from pathlib import Path
 from typing import Any
 
@@ -19,27 +18,20 @@ PREPROCESSING_ARTIFACT_VERSION = "0.1"
 def build_preprocessing_artifact(
     dataframe: pd.DataFrame,
     *,
-    preprocessing_config: dict[str, Any] | None = None,
     preprocessing_config_text: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """Create a portable preprocessing artifact containing data and config."""
-    config_text = preprocessing_config_text
-    if config_text is None and preprocessing_config is not None:
-        config_text = yaml.safe_dump(preprocessing_config, sort_keys=False)
-
+    """Create a portable preprocessing artifact with resolved YAML lineage."""
+    if preprocessing_config_text is not None:
+        parsed = yaml.safe_load(preprocessing_config_text)
+        if not isinstance(parsed, dict):
+            raise TypeError("preprocessing_config_text must contain a YAML mapping.")
     artifact = {
         "kind": PREPROCESSING_ARTIFACT_KIND,
         "version": PREPROCESSING_ARTIFACT_VERSION,
         "created_at": datetime.now(timezone.utc).isoformat(),
         "dataframe": dataframe,
-        "preprocessing_config": preprocessing_config,
-        "preprocessing_config_text": config_text,
-        "preprocessing_config_sha256": (
-            sha256(config_text.encode("utf-8")).hexdigest()
-            if config_text is not None
-            else None
-        ),
+        "preprocessing_config_yaml": preprocessing_config_text,
         "metadata": dict(metadata or {}),
     }
     return artifact
@@ -49,14 +41,12 @@ def save_preprocessing_artifact(
     dataframe: pd.DataFrame,
     output_path: str | Path,
     *,
-    preprocessing_config: dict[str, Any] | None = None,
     preprocessing_config_text: str | None = None,
     metadata: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Write a preprocessing artifact joblib and return the written object."""
     artifact = build_preprocessing_artifact(
         dataframe,
-        preprocessing_config=preprocessing_config,
         preprocessing_config_text=preprocessing_config_text,
         metadata=metadata,
     )
@@ -67,12 +57,10 @@ def save_preprocessing_artifact(
 
 
 def load_preprocessing_artifact(path: str | Path) -> dict[str, Any]:
-    """Load artifact joblib; wrap legacy DataFrame joblibs in artifact shape."""
+    """Load a preprocessing artifact joblib."""
     obj = joblib.load(path)
-    if isinstance(obj, pd.DataFrame):
-        return build_preprocessing_artifact(obj, metadata={"legacy_dataframe_joblib": True})
     if not isinstance(obj, dict) or "dataframe" not in obj:
-        raise TypeError("Preprocessing joblib must contain a DataFrame or artifact dict.")
+        raise TypeError("Preprocessing joblib must contain an artifact dictionary.")
     return obj
 
 

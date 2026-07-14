@@ -227,7 +227,7 @@ def test_preprocessing_config_loads_multiple_local_extends(tmp_path):
                 "snr": {},
                 "normalization": {},
                 "profile_gate": {},
-                "branch_settings": {"output_columns": []},
+                "product_settings": {"output_columns": []},
                 "pipeline": {
                     "steps": [
                         {

@@ -56,12 +56,12 @@ product-specific AGBH/HBH reliability policy lives outside xrd_preprocessing
 Transformer contract:
 
 ```text
-v0.1.6-beta product movement should be expressed as transformers
+v0.1.7-beta product movement should be expressed as transformers
 every DataFrame-changing product step should support fit_transform
 H5SessionSelectorTransformer returns a manifest with archive_path, all_session_df, selected session_df, and h5_filters
 H5MeasurementSetAuditTransformer adds stage count DataFrames without loading detector arrays
 H5ToDataFrameTransformer can consume that manifest and materialize only selected H5 sessions
-functions remain available for low-level direct use and backward compatibility
+functions remain available for low-level direct use
 XRD-preprocessing owns reusable YAML templates/contracts
 product repositories own concrete YAML/JSON rules and compose XRD-preprocessing transformers
 load_preprocessing_config(...) validates concrete configs against the reusable contract
@@ -93,18 +93,18 @@ pipeline:
         columns:
           $concat:
             - $ref: metadata.output_columns
-            - $ref: branch_settings.output_columns
+            - $ref: product_settings.output_columns
 ```
 
 Each `transformer` must be in the explicit XRD-preprocessing transformer
-registry. Concrete product branch YAMLs require a non-empty `pipeline.steps`,
-but choose their own transformer order. The bundled branch template is a
+registry. Concrete product YAMLs require a non-empty `pipeline.steps`, but
+choose their own transformer order. The bundled pipeline template is a
 reference route, not a fixed sequence. Transformer input requirements are
 validated by the transformer at execution time. `$ref` resolves values from the
 loaded config after `extends` is merged. `extends` can be one YAML file or an
 ordered list of YAML files; later files override earlier files. `$concat`
 appends resolved lists and scalars; use it when a shared base owns common
-output columns and a branch adds only branch-specific columns.
+output columns and a product adds its own columns.
 
 Transformer module layout:
 
@@ -119,13 +119,13 @@ Bundled preprocessing template:
 
 ```text
 src/xrd_preprocessing/configs/preprocessing_config_template.yaml
-  commented combined multi-branch YAML template
+  reusable preprocessing policy template
 
-src/xrd_preprocessing/configs/preprocessing_branch_config_template.yaml
-  executable branch-specific YAML template used by current Aramis configs
+src/xrd_preprocessing/configs/preprocessing_pipeline_config_template.yaml
+  executable product pipeline template
 ```
 
-Concrete branch YAML requirements:
+Concrete product YAML requirements:
 
 ```text
 raw_data.source: gfrm
@@ -136,9 +136,8 @@ snr.min_snr_db: 18.0
 pipeline.steps: non-empty declared route; each transformer validates its inputs
 ```
 
-`preprocessing_config_template.yaml` retains the combined one-to-one/
-one-to-many policy reference. Start a runnable product route from
-`preprocessing_branch_config_template.yaml`.
+Start reusable settings from `preprocessing_config_template.yaml`. Start a
+runnable product route from `preprocessing_pipeline_config_template.yaml`.
 
 Protocol/spectrum boundary:
 

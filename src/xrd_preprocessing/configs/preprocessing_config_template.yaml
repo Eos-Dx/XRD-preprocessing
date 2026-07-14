@@ -1,13 +1,11 @@
-# Reusable combined preprocessing contract.
-# Use this template when one YAML contains both one-to-one and one-to-many
-# branch rules. Current Aramis production examples use the branch-specific
-# template instead.
+# Reusable preprocessing policy contract.
+# Product repositories add their own cohort rules and ordered pipeline.steps.
 preprocessing:
   version: 0.1-template
 
 xrd_preprocessing:
   version: local
-  release_tag: v0.1.6-beta
+  release_tag: v0.1.7-beta
 
 # Product wrappers should read input and output paths from config.
 # Relative paths are resolved by the product package against this YAML file.
@@ -79,36 +77,6 @@ labels:
     PRE_CANCEROUS: CANCER
     NORMAL: NORMAL
     NA: exclude
-
-# One-to-many is specimenId-level: one breast can be compared against breast
-# specimens from other patients, with patient-safe splitting downstream.
-one_to_many:
-  specimen_status_keep:
-    - BENIGN
-    - CANCER
-    - ATYPICAL
-    - PRE_CANCEROUS
-  min_measurements_per_specimen_after_snr: 1
-
-# One-to-one is patientId-level: paired breast specimens are required after
-# SNR/profile filtering so symmetry/asymmetry can be modeled.
-one_to_one:
-  specimen_status_keep:
-    - BENIGN
-    - CANCER
-    - NORMAL
-    - ATYPICAL
-    - PRE_CANCEROUS
-  patient_pair_keep:
-    - [BENIGN, CANCER]
-    - [BENIGN, NORMAL]
-    - [CANCER, NORMAL]
-  patient_pair_exclude:
-    - [BENIGN, BENIGN]
-    - [NORMAL, NORMAL]
-    - [CANCER, CANCER]
-  min_measurements_per_specimen_after_snr: 1
-  min_specimens_per_patient_after_snr: 2
 
 # Azimuthal integration settings. `npt=100` is the product default.
 # Thickness correction columns must match filter thickness columns.

@@ -26,7 +26,7 @@ def test_bundled_preprocessing_template_contract():
 
     config = load_preprocessing_config()
 
-    assert config["xrd_preprocessing"]["release_tag"] == "v0.1.6-beta"
+    assert config["xrd_preprocessing"]["release_tag"] == "v0.1.7-beta"
     assert config["preprocessing"]["version"] == "0.1-template"
     assert config["raw_data"]["source"] == "gfrm"
     assert "io" in config
@@ -42,18 +42,16 @@ def test_bundled_preprocessing_template_contract():
     assert config["filters"]["calibrant_thickness_range_mm"] == [2.0, 40.0]
 
 
-def test_bundled_branch_preprocessing_template_contract():
-    assert "preprocessing_branch_config_template.yaml" in available_preprocessing_configs()
-    path = preprocessing_config_path("preprocessing_branch_config_template.yaml")
-    assert path.name == "preprocessing_branch_config_template.yaml"
+def test_bundled_pipeline_preprocessing_template_contract():
+    assert "preprocessing_pipeline_config_template.yaml" in available_preprocessing_configs()
+    path = preprocessing_config_path("preprocessing_pipeline_config_template.yaml")
+    assert path.name == "preprocessing_pipeline_config_template.yaml"
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
 
-    assert config["preprocessing"]["version"] == "0.1-branch-template"
-    assert config["aramis_preprocessing"]["branch"] == "one_to_one"
-    assert "branch_settings" in config
-    assert "one_to_one" not in config
-    assert "one_to_many" not in config
+    assert config["preprocessing"]["version"] == "0.1-pipeline-template"
+    assert config["aramis_preprocessing"]["name"] == "product_preprocessing"
+    assert "product_settings" in config
     assert config["filters"]["require_biopsy"] is False
     assert config["filters"]["biopsy_column"] == "biopsy"
     assert "quality_exclusions" in config["filters"]
@@ -78,35 +76,35 @@ def test_preprocessing_config_validation_rejects_column_mismatch():
         validate_preprocessing_config(config)
 
 
-def test_preprocessing_config_validation_accepts_branch_specific_contract():
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+def test_preprocessing_config_validation_accepts_pipeline_contract():
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     validate_preprocessing_config(config)
 
 
 def test_preprocessing_config_can_extend_bundled_template():
     config = load_preprocessing_config(
         {
-            "extends": "preprocessing_branch_config_template.yaml",
+            "extends": "preprocessing_pipeline_config_template.yaml",
             "aramis_preprocessing": {
-                "branch": "one_to_many",
+                "name": "example_product_preprocessing",
                 "decision_unit": "specimenId",
             },
             "filters": {"require_biopsy": True},
-            "branch_settings": {
+            "product_settings": {
                 "specimen_status_keep": ["BENIGN", "CANCER"],
                 "min_measurements_per_specimen_after_snr": 1,
             },
         }
     )
 
-    assert config["aramis_preprocessing"]["branch"] == "one_to_many"
+    assert config["aramis_preprocessing"]["name"] == "example_product_preprocessing"
     assert config["filters"]["require_biopsy"] is True
     assert config["raw_data"]["source"] == "gfrm"
     assert config["integration"]["npt"] == 100
 
 
 def test_preprocessing_config_can_extend_local_yaml(tmp_path: Path):
-    base = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    base = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     base["metadata"]["output_columns"] = ["patientId", "radial_profile_data"]
     base_path = tmp_path / "base.yaml"
     child_path = tmp_path / "minimal.yaml"
@@ -172,18 +170,6 @@ def test_preprocessing_config_validation_rejects_missing_sections_and_raw_source
         validate_preprocessing_config(config)
 
     config = load_preprocessing_config()
-    config.pop("one_to_one")
-    config.pop("one_to_many")
-    with pytest.raises(ValueError, match="Missing preprocessing branch contract"):
-        validate_preprocessing_config(config)
-
-    config = load_preprocessing_config()
-    config["aramis_preprocessing"] = {"branch": "bad"}
-    config["branch_settings"] = {}
-    with pytest.raises(ValueError, match="Unknown branch-specific"):
-        validate_preprocessing_config(config)
-
-    config = load_preprocessing_config()
     config["raw_data"]["source"] = "bad"
     with pytest.raises(ValueError, match="must be included"):
         validate_preprocessing_config(config)
@@ -198,12 +184,12 @@ def test_preprocessing_config_validation_rejects_sample_column_mismatch():
 
 
 def test_preprocessing_config_contract_rejects_unlisted_source_and_bad_ranges():
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["raw_data"]["source"] = "npy"
     with pytest.raises(ValueError, match="must be included"):
         validate_preprocessing_config(config)
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["integration"]["thickness_correction"]["calibrant_thickness_range_mm"] = [
         10.0,
         40.0,
@@ -211,7 +197,7 @@ def test_preprocessing_config_contract_rejects_unlisted_source_and_bad_ranges():
     with pytest.raises(ValueError, match="differs from integration thickness range"):
         validate_preprocessing_config(config)
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["filters"]["calibrant_thickness_range_mm"] = [1.0, 40.0]
     config["integration"]["thickness_correction"]["calibrant_thickness_range_mm"] = [
         1.0,
@@ -220,17 +206,17 @@ def test_preprocessing_config_contract_rejects_unlisted_source_and_bad_ranges():
     with pytest.raises(ValueError, match="within 2.0 to 40.0 mm"):
         validate_preprocessing_config(config)
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["filters"]["thickness"]["calibrant"]["min_mm"] = 10.0
     with pytest.raises(ValueError, match="min/max differs"):
         validate_preprocessing_config(config)
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["integration"]["thickness_correction"]["enabled"] = False
     with pytest.raises(ValueError, match="thickness_correction.enabled"):
         validate_preprocessing_config(config)
 
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     config["snr"]["min_snr_db"] = 20.0
     validate_preprocessing_config(config)
 
@@ -240,10 +226,14 @@ def test_preprocessing_config_contract_rejects_unlisted_source_and_bad_ranges():
 
 
 def test_preprocessing_config_contract_accepts_another_pipeline_order():
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
     steps = config["pipeline"]["steps"]
-    normalization = steps.pop(17)
-    steps.insert(14, normalization)
+    normalization_index = next(
+        index for index, step in enumerate(steps) if step["name"] == "normalization"
+    )
+    normalization = steps.pop(normalization_index)
+    snr_index = next(index for index, step in enumerate(steps) if step["name"] == "snr")
+    steps.insert(snr_index, normalization)
     validate_preprocessing_config(config)
     pipeline = build_pipeline_from_config(config)
     assert [name for name, _ in pipeline.steps].index("normalization") < [
@@ -253,8 +243,8 @@ def test_preprocessing_config_contract_accepts_another_pipeline_order():
 
 
 def test_preprocessing_config_contract_requires_a_nonempty_pipeline():
-    config = load_preprocessing_config("preprocessing_branch_config_template.yaml")
-    config.pop("pipeline")
+    config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
+    config["pipeline"]["steps"] = []
     with pytest.raises(ValueError, match="requires pipeline.steps"):
         validate_preprocessing_config(config)
 

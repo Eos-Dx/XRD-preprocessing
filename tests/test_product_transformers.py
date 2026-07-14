@@ -14,7 +14,6 @@ from xrd_preprocessing import (
     H5ToDataFrameTransformer,
     JoblibWriterTransformer,
     KeepColumnsTransformer,
-    PairedGroupFilter,
     ProductColumnBuilder,
     ProductStatusGroupFilter,
     RequiredColumnsTransformer,
@@ -151,9 +150,6 @@ def test_product_status_and_paired_group_filters_are_transformers():
 
     group_filter = ProductStatusGroupFilter(["BENIGN", "CANCER", "NORMAL"])
     grouped = group_filter.fit_transform(df)
-    pair_filter = PairedGroupFilter()
-    paired = pair_filter.fit_transform(grouped)
-
     assert grouped["product_status_group"].tolist() == [
         "BENIGN",
         "CANCER",
@@ -162,18 +158,8 @@ def test_product_status_and_paired_group_filters_are_transformers():
         "CANCER",
         "CANCER",
     ]
-    assert paired["patientId"].tolist() == ["p1", "p1", "p2", "p2"]
-    assert set(paired["one_to_one_pair_type"]) == {
-        "BENIGN__CANCER",
-        "BENIGN__NORMAL",
-    }
     assert group_filter.stats_["after_counts"] == group_filter.stats_["counts_pass"]
     assert group_filter.stats_["rows_dropped"] == group_filter.stats_["rows_fail"]
-    assert pair_filter.stats_["rows_dropped"] == pair_filter.stats_["rows_fail"]
-    assert pair_filter.stats_["after_pair_row_counts"] == {
-        "BENIGN__CANCER": 2,
-        "BENIGN__NORMAL": 2,
-    }
 
 
 def test_q_range_drop_columns_and_required_columns_transformers():
@@ -285,11 +271,9 @@ def test_joblib_writer_can_store_preprocessing_artifact(tmp_path):
     from xrd_preprocessing import load_preprocessing_dataframe
 
     df = pd.DataFrame({"a": [1, 2]})
-    config = {"preprocessing": {"version": "test"}, "pipeline": {"steps": []}}
     writer = JoblibWriterTransformer(
         tmp_path / "artifact.joblib",
         artifact=True,
-        preprocessing_config=config,
         preprocessing_config_text="preprocessing:\n  version: test\n",
         metadata={"input_h5_sha256": "abc"},
     )
@@ -299,8 +283,7 @@ def test_joblib_writer_can_store_preprocessing_artifact(tmp_path):
 
     pd.testing.assert_frame_equal(out, df)
     assert loaded["kind"] == "xrd_preprocessing_dataframe"
-    assert loaded["preprocessing_config"] == config
-    assert loaded["preprocessing_config_sha256"]
+    assert loaded["preprocessing_config_yaml"] == "preprocessing:\n  version: test\n"
     assert loaded["metadata"]["input_h5_sha256"] == "abc"
     pd.testing.assert_frame_equal(
         load_preprocessing_dataframe(tmp_path / "artifact.joblib"),

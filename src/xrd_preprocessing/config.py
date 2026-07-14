@@ -22,8 +22,7 @@ REQUIRED_PREPROCESSING_CONFIG_SECTIONS = (
     "normalization",
     "profile_gate",
 )
-REQUIRED_COMBINED_BRANCH_SECTIONS = ("one_to_many", "one_to_one")
-REQUIRED_BRANCH_SPECIFIC_SECTIONS = ("branch_settings",)
+
 
 def available_preprocessing_configs() -> list[str]:
     """Return bundled preprocessing config contract names."""
@@ -71,25 +70,9 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
     ]
     if missing:
         raise ValueError(f"Missing preprocessing config sections: {missing}")
-    has_combined_branches = all(
-        section in config for section in REQUIRED_COMBINED_BRANCH_SECTIONS
-    )
-    has_branch_specific = all(
-        section in config for section in REQUIRED_BRANCH_SPECIFIC_SECTIONS
-    )
-    if not has_combined_branches and not has_branch_specific:
-        raise ValueError(
-            "Missing preprocessing branch contract: provide one_to_one/one_to_many "
-            "or branch_settings."
-        )
-    if has_branch_specific:
-        branch = config.get("aramis_preprocessing", {}).get("branch")
-        if branch is not None and branch not in {"one_to_one", "one_to_many"}:
-            raise ValueError(f"Unknown branch-specific preprocessing branch: {branch}")
-
-    is_concrete_branch = "aramis_preprocessing" in config and has_branch_specific
-    if is_concrete_branch:
-        _validate_branch_pipeline_config(config)
+    is_concrete_config = "pipeline" in config
+    if is_concrete_config:
+        _validate_pipeline_config(config)
 
     source = str(config["raw_data"].get("source", "")).lower()
     allowed = {str(item).lower() for item in config["raw_data"].get("allowed_sources", [])}
@@ -113,17 +96,20 @@ def validate_preprocessing_config(config: dict[str, Any]) -> None:
         raise ValueError(
             "Calibrant-thickness filter column differs from integration column."
         )
-    if is_concrete_branch:
-        _validate_calibrant_thickness_range(config["filters"], thickness)
-        _validate_thickness_requirements(config["filters"], thickness)
-        _validate_snr_config(config["snr"])
+    if is_concrete_config:
+        if "calibrant_thickness_range_mm" in config["filters"]:
+            _validate_calibrant_thickness_range(config["filters"], thickness)
+        if "require_sample_thickness_mm" in config["filters"]:
+            _validate_thickness_requirements(config["filters"], thickness)
+        if "method" in config["snr"] or "min_snr_db" in config["snr"]:
+            _validate_snr_config(config["snr"])
 
 
-def _validate_branch_pipeline_config(config: dict[str, Any]) -> None:
+def _validate_pipeline_config(config: dict[str, Any]) -> None:
     pipeline = config.get("pipeline")
     steps = pipeline.get("steps") if isinstance(pipeline, dict) else None
     if not isinstance(steps, list) or not steps:
-        raise ValueError("Concrete branch preprocessing config requires pipeline.steps.")
+        raise ValueError("Concrete preprocessing config requires pipeline.steps.")
 
 
 def _validate_calibrant_thickness_range(

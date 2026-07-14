@@ -49,7 +49,6 @@ from xrd_preprocessing import (
     H5ToDataFrameTransformer,
     ProductColumnBuilder,
     ProductStatusGroupFilter,
-    PairedGroupFilter,
     ConstantQRangeTransformer,
     KeepColumnsTransformer,
 )
@@ -86,14 +85,12 @@ Reusable preprocessing YAML template/contracts are packaged here:
 
 ```text
 src/xrd_preprocessing/configs/preprocessing_config_template.yaml
-src/xrd_preprocessing/configs/preprocessing_branch_config_template.yaml
+src/xrd_preprocessing/configs/preprocessing_pipeline_config_template.yaml
 ```
 
-Use `preprocessing_config_template.yaml` for a combined product contract that
-keeps multiple branches in one file. Use
-`preprocessing_branch_config_template.yaml` for the current Aramis style: one
-concrete YAML per product branch with branch-specific rules under
-`branch_settings`.
+Use `preprocessing_config_template.yaml` for reusable settings. Use
+`preprocessing_pipeline_config_template.yaml` for one executable product route
+with product cohort rules under `product_settings`.
 
 YAML pipelines can resolve config values with `$ref`, append resolved lists
 with `$concat`, and conditionally skip steps or nested parameter entries with
@@ -106,8 +103,8 @@ Optional product cohort fields such as `filters.require_biopsy` and
 `filters.biopsy_column` belong in the concrete product YAML. Product code may
 apply them through H5 filters before detector arrays are loaded.
 
-Concrete product branch YAMLs require a non-empty declared route but can select
-their own transformer order. The packaged branch pipeline is a reference route;
+Concrete product YAMLs require a non-empty declared route but can select their
+own transformer order. The packaged pipeline is a reference route;
 each transformer validates its own required inputs at execution time.
 
 Product wrappers should also use the YAML `io` block:
@@ -126,15 +123,14 @@ When preprocessing writes joblib output, product code should prefer
 plain `joblib.dump(df, path)`. The artifact contains:
 
 ```text
+kind / version / created_at
 dataframe
-preprocessing_config          resolved/effective YAML config
-preprocessing_config_text     original YAML text supplied by the user
-preprocessing_config_sha256
+preprocessing_config_yaml     fully resolved effective YAML text
 metadata
 ```
 
 Use `load_preprocessing_dataframe(path)` when downstream code needs only the
-DataFrame. It also reads legacy DataFrame-only joblibs.
+DataFrame.
 
 Product repositories should keep their concrete configs in the product repo,
 then load and validate them with:
