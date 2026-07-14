@@ -7,7 +7,7 @@ from .h5 import (
     H5SessionSelectorTransformer,
     H5ToDataFrameTransformer,
 )
-from .labels import ProductStatusGroupFilter
+from .labels import PairedGroupFilter, ProductStatusGroupFilter
 from .metadata import (
     ConstantQRangeTransformer,
     DropColumnsTransformer,
@@ -28,6 +28,7 @@ __all__ = [
     "H5ToDataFrameTransformer",
     "JoblibWriterTransformer",
     "KeepColumnsTransformer",
+    "PairedGroupFilter",
     "ProductColumnBuilder",
     "ProductStatusGroupFilter",
     "RequiredColumnsTransformer",
