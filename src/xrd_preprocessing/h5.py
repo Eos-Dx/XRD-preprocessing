@@ -816,9 +816,9 @@ def _gfrm_to_photons_from_embedded_raw_file(
     if raw_file is None:
         return None
     raw_bytes = np.asarray(raw_file, dtype=np.uint8).tobytes()
-    with tempfile.NamedTemporaryFile(suffix=".gfrm") as handle:
+    with tempfile.NamedTemporaryFile(suffix=".gfrm", delete_on_close=False) as handle:
         handle.write(raw_bytes)
-        handle.flush()
+        handle.close()
         photons, metadata = gfrm_to_photons(handle.name)
     metadata.update(
         {
@@ -838,9 +838,9 @@ def _gfrm_to_photons_from_raw_file_bytes(
     if raw_file is None:
         return None
     raw_bytes = np.asarray(raw_file, dtype=np.uint8).tobytes()
-    with tempfile.NamedTemporaryFile(suffix=".gfrm") as handle:
+    with tempfile.NamedTemporaryFile(suffix=".gfrm", delete_on_close=False) as handle:
         handle.write(raw_bytes)
-        handle.flush()
+        handle.close()
         photons, metadata = gfrm_to_photons(handle.name)
     metadata.update(
         {

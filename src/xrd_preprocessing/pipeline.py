@@ -79,10 +79,14 @@ def transformer_registry() -> dict[str, type]:
     return dict(TRANSFORMER_REGISTRY)
 
 
-def build_pipeline_from_config(config: dict[str, Any]) -> Pipeline:
+def build_pipeline_from_config(
+    config: dict[str, Any],
+    *,
+    verbose: bool = False,
+) -> Pipeline:
     """Build a sklearn Pipeline from `pipeline.steps` in a loaded config."""
     steps = build_pipeline_steps_from_config(config)
-    return Pipeline(steps)
+    return Pipeline(steps, verbose=verbose)
 
 
 def build_pipeline_steps_from_config(config: dict[str, Any]) -> list[tuple[str, Any]]:

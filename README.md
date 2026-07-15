@@ -19,6 +19,7 @@ Standard product preprocessing order:
 
 ```text
 H5 container
+-> H5PoniGeometryCalculatorTransformer(PONI metadata only; adds session-level q coverage)
 -> H5SessionSelectorTransformer(product/user supplied attrs: date/status/PONI q/thickness availability)
 -> H5MeasurementSetAuditTransformer(optional metadata-only stage counts)
 -> H5ToDataFrameTransformer(drop_missing_sample_thickness=True)
