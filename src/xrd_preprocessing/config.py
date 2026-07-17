@@ -204,9 +204,15 @@ def _load_base_config(
     source_path: Path | None,
 ) -> tuple[dict[str, Any], Path | None]:
     if source_path is not None:
-        candidate = (source_path.parent / base_name).resolve()
-        if candidate.is_file():
-            return yaml.safe_load(candidate.read_text(encoding="utf-8")), candidate
+        candidates = [(source_path.parent / base_name).resolve()]
+        if base_name.startswith("./config/"):
+            for parent in source_path.parents:
+                if parent.name == "config":
+                    candidates.insert(0, (parent.parent / base_name[2:]).resolve())
+                    break
+        for candidate in candidates:
+            if candidate.is_file():
+                return yaml.safe_load(candidate.read_text(encoding="utf-8")), candidate
     resource = files(PREPROCESSING_CONFIG_PACKAGE).joinpath(base_name)
     if not resource.is_file():
         raise FileNotFoundError(f"Unknown preprocessing config template: {base_name}")

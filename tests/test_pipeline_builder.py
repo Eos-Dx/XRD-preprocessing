@@ -260,3 +260,35 @@ def test_preprocessing_config_loads_multiple_local_extends(tmp_path):
 
     assert config["metadata"]["output_columns"] == ["b"]
     assert config["metadata"]["keep_columns_errors"] == "raise"
+
+
+def test_preprocessing_config_resolves_project_root_config_extends(tmp_path):
+    project = tmp_path / "Aramis"
+    config_root = project / "config"
+    shared = config_root / "preprocessing" / "shared"
+    shared.mkdir(parents=True)
+    base = shared / "base.yaml"
+    base.write_text(
+        yaml.safe_dump(
+            {
+                "raw_data": {"source": "gfrm", "allowed_sources": ["gfrm"]},
+                "metadata": {"output_columns": ["a"]},
+                "filters": {"thickness": {"sample": {}, "calibrant": {}}},
+                "labels": {},
+                "integration": {"thickness_correction": {}},
+                "snr": {},
+                "normalization": {},
+                "profile_gate": {},
+            }
+        ),
+        encoding="utf-8",
+    )
+    config_path = config_root / "preprocessing" / "product.yaml"
+    config_path.write_text(
+        "extends: ./config/preprocessing/shared/base.yaml\n",
+        encoding="utf-8",
+    )
+
+    config = load_preprocessing_config(config_path)
+
+    assert config["metadata"]["output_columns"] == ["a"]
