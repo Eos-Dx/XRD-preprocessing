@@ -1,11 +1,8 @@
 import tarfile
 from pathlib import Path
-from types import SimpleNamespace
-
 import numpy as np
 import pytest
 
-import convert_gfrm_to_npy
 import gfrm_convert
 import xrd_preprocessing.gfrm as gfrm_module
 from xrd_preprocessing import (
@@ -230,37 +227,6 @@ def test_save_and_read_gfrm_as_photons(tmp_path):
     np.testing.assert_allclose(saved, np.load(target), rtol=0, atol=0, equal_nan=True)
     np.testing.assert_allclose(read, np.load(target), rtol=0, atol=0, equal_nan=True)
     np.testing.assert_allclose(saved_again, np.load(target), rtol=0, atol=0, equal_nan=True)
-
-
-def test_convert_gfrm_to_npy_cli_helpers(tmp_path):
-    root = extract_gfrm_archive(ARCHIVE, tmp_path / "gfrm")
-    gfrm_path = root / WATER_20MM
-    output_root = tmp_path / "out"
-    options = SimpleNamespace(
-        dry_run=False,
-        force_linear_scaling=False,
-        overwrite=False,
-        preview_png=False,
-        save_header=True,
-    )
-
-    metadata = convert_gfrm_to_npy.convert_one(
-        gfrm_path,
-        root,
-        output_root,
-        options,
-    )
-    output_path = output_root / WATER_20MM.with_suffix(".npy")
-    header_path = output_path.with_name(f"{output_path.stem}_header.json")
-    metadata_path = output_path.with_name(f"{output_path.stem}_metadata.json")
-
-    assert output_path.exists()
-    assert header_path.exists()
-    assert metadata_path.exists()
-    assert metadata["detected_format"] == 100
-    assert metadata["fabio_class"] == "Bruker100Image"
-    assert tuple(metadata["output_shape"]) == (512, 768)
-    np.testing.assert_array_equal(np.load(output_path), read_gfrm_adu(gfrm_path))
 
 
 def test_gfrm_convert_cli_helpers_save_both_modes(tmp_path):

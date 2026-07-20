@@ -118,25 +118,6 @@ file_stem_photons.npy
 file_stem_photon_metadata.json
 ```
 
-Use `convert_gfrm_to_npy.py` only when faithful GFRM to NumPy detector-count
-conversion is needed:
-
-```bash
-python convert_gfrm_to_npy.py -i ./dataset -o ./npy_output -r
-python convert_gfrm_to_npy.py -i ./frame.gfrm -o ./npy_output --preview-png
-```
-
-The CLI writes:
-
-```text
-frame.npy
-frame_header.json
-frame_metadata.json
-```
-
-`frame.npy` is the FabIO-decoded detector image. It is not divided by gain and
-not baseline-subtracted.
-
 ## Metadata
 
 Returned metadata includes:
