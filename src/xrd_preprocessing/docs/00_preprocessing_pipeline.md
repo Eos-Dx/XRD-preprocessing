@@ -107,6 +107,25 @@ Concrete product YAMLs require a non-empty declared route but can select their
 own transformer order. The packaged pipeline is a reference route;
 each transformer validates its own required inputs at execution time.
 
+## Pipeline Semantic Identity
+
+`resolve_pipeline_spec(config)` resolves the executable route after `extends`,
+`$ref`, `$concat`, and `enabled` have been applied. The returned ordered step
+mapping is the same structure consumed by `build_pipeline_from_config`.
+
+`canonical_pipeline_spec_json(spec)` serializes this mapping with sorted JSON
+keys. `pipeline_spec_sha256(spec)` returns its SHA-256 fingerprint. Product
+artifacts should retain the resolved spec and fingerprint together with their
+product route and exact XRD release/commit identity.
+
+The fingerprint intentionally excludes YAML comments, source-file locations,
+and `extends` layout. Any changed enabled step, transformer name, step order,
+or resolved parameter changes the fingerprint.
+
+`enabled` is a strict boolean contract. It may be a YAML `true`/`false` value
+or a `$ref` resolving to one; strings such as `"false"` and numeric `0`/`1`
+are rejected.
+
 Product wrappers should also use the YAML `io` block:
 
 ```text
@@ -126,8 +145,16 @@ plain `joblib.dump(df, path)`. The artifact contains:
 kind / version / created_at
 dataframe
 preprocessing_config_yaml     fully resolved effective YAML text
+resolved_pipeline_spec        executable v0.2 pipeline semantics
+pipeline_fingerprint          SHA-256 of canonical resolved_pipeline_spec
 metadata
 ```
+
+New artifacts use version `0.2` and require `preprocessing_config` or an
+explicit `resolved_pipeline_spec`; `pipeline_fingerprint` is computed and
+validated before writing. Loader APIs remain read-compatible with v0.1.
+They do not auto-migrate v0.1 because those legacy files do not contain an
+executable pipeline identity.
 
 Use `load_preprocessing_dataframe(path)` when downstream code needs only the
 DataFrame.

@@ -286,10 +286,29 @@ def test_joblib_writer_can_store_preprocessing_artifact(tmp_path):
     from xrd_preprocessing import load_preprocessing_dataframe
 
     df = pd.DataFrame({"a": [1, 2]})
+    config = {
+        "pipeline": {
+            "steps": [
+                {
+                    "name": "keep",
+                    "transformer": "KeepColumnsTransformer",
+                    "params": {"columns": ["a"]},
+                }
+            ]
+        }
+    }
     writer = JoblibWriterTransformer(
         tmp_path / "artifact.joblib",
         artifact=True,
-        preprocessing_config_text="preprocessing:\n  version: test\n",
+        preprocessing_config_text=(
+            "pipeline:\n"
+            "  steps:\n"
+            "    - name: keep\n"
+            "      transformer: KeepColumnsTransformer\n"
+            "      params:\n"
+            "        columns: [a]\n"
+        ),
+        preprocessing_config=config,
         metadata={"input_h5_sha256": "abc"},
     )
 
@@ -298,7 +317,9 @@ def test_joblib_writer_can_store_preprocessing_artifact(tmp_path):
 
     pd.testing.assert_frame_equal(out, df)
     assert loaded["kind"] == "xrd_preprocessing_dataframe"
-    assert loaded["preprocessing_config_yaml"] == "preprocessing:\n  version: test\n"
+    assert loaded["version"] == "0.2"
+    assert loaded["resolved_pipeline_spec"]["steps"][0]["name"] == "keep"
+    assert len(loaded["pipeline_fingerprint"]) == 64
     assert loaded["metadata"]["input_h5_sha256"] == "abc"
     pd.testing.assert_frame_equal(
         load_preprocessing_dataframe(tmp_path / "artifact.joblib"),

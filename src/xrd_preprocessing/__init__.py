@@ -19,12 +19,15 @@ from .azimuthal import (
     perform_azimuthal_integration,
 )
 from .artifacts import (
+    LEGACY_PREPROCESSING_ARTIFACT_VERSION,
     PREPROCESSING_ARTIFACT_KIND,
     PREPROCESSING_ARTIFACT_VERSION,
+    SUPPORTED_PREPROCESSING_ARTIFACT_VERSIONS,
     build_preprocessing_artifact,
     load_preprocessing_artifact,
     load_preprocessing_dataframe,
     save_preprocessing_artifact,
+    validate_preprocessing_artifact,
 )
 from .config import (
     DEFAULT_PREPROCESSING_CONFIG,
@@ -74,8 +77,12 @@ from .normalization import (
     normalize_profile_by_q_range_value,
 )
 from .pipeline import (
+    PIPELINE_SPEC_VERSION,
     build_pipeline_from_config,
     build_pipeline_steps_from_config,
+    canonical_pipeline_spec_json,
+    pipeline_spec_sha256,
+    resolve_pipeline_spec,
     transformer_registry,
 )
 from .transformers import (
@@ -145,6 +152,9 @@ __all__ = [
     "PairedGroupFilter",
     "PREPROCESSING_ARTIFACT_KIND",
     "PREPROCESSING_ARTIFACT_VERSION",
+    "PIPELINE_SPEC_VERSION",
+    "LEGACY_PREPROCESSING_ARTIFACT_VERSION",
+    "SUPPORTED_PREPROCESSING_ARTIFACT_VERSIONS",
     "ProductColumnBuilder",
     "ProductStatusGroupFilter",
     "RadialProfileValueFilter",
@@ -167,6 +177,7 @@ __all__ = [
     "calculate_snr",
     "calculate_agbh_monochromaticity",
     "create_mask",
+    "canonical_pipeline_spec_json",
     "detect_faulty_pixels",
     "decode_gfrm",
     "extract_gfrm_archive",
@@ -198,7 +209,10 @@ __all__ = [
     "read_gfrm_with_fabio",
     "save_preprocessing_artifact",
     "save_gfrm_as_npy",
+    "pipeline_spec_sha256",
+    "resolve_pipeline_spec",
     "transformer_registry",
     "validate_gfrm_array",
+    "validate_preprocessing_artifact",
     "validate_preprocessing_config",
 ]

@@ -288,11 +288,17 @@ class JoblibWriterTransformer(TransformerMixin, BaseEstimator):
         *,
         artifact: bool = False,
         preprocessing_config_text: str | None = None,
+        preprocessing_config: dict[str, Any] | None = None,
+        resolved_pipeline_spec: dict[str, Any] | None = None,
+        pipeline_fingerprint: str | None = None,
         metadata: dict[str, Any] | None = None,
     ) -> None:
         self.output_path = output_path
         self.artifact = artifact
         self.preprocessing_config_text = preprocessing_config_text
+        self.preprocessing_config = preprocessing_config
+        self.resolved_pipeline_spec = resolved_pipeline_spec
+        self.pipeline_fingerprint = pipeline_fingerprint
         self.metadata = metadata
         self.output_path_: Path | None = None
         self.stats_: dict[str, Any] | None = None
@@ -311,6 +317,9 @@ class JoblibWriterTransformer(TransformerMixin, BaseEstimator):
                     X,
                     output_path,
                     preprocessing_config_text=self.preprocessing_config_text,
+                    preprocessing_config=self.preprocessing_config,
+                    resolved_pipeline_spec=self.resolved_pipeline_spec,
+                    pipeline_fingerprint=self.pipeline_fingerprint,
                     metadata=self.metadata,
                 )
             else:
