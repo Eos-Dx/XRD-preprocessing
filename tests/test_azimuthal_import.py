@@ -80,6 +80,30 @@ def test_azimuthal_integration_transform_fake_poni_image():
     assert bool(out["thickness_adjustment_reliable"].iloc[0]) is True
 
 
+@pytest.mark.parametrize("split", ["no", "bbox", "full"])
+def test_azimuthal_integration_accepts_explicit_pyfai_method(split):
+    df = pd.DataFrame(
+        {
+            "measurement_data": [fake_image()],
+            "ponifile": [fake_poni()],
+            "interpolation_q_range": [None],
+            "azimuthal_range": [None],
+            "sample_thickness_mm": [11.0],
+        }
+    )
+    method = (split, "csr", "cython")
+
+    out = AzimuthalIntegration(
+        npt=32,
+        calibration_mode="poni",
+        method=method,
+        thickness_reference_mm=11.0,
+    ).fit_transform(df)
+
+    assert out["radial_profile_data"].iloc[0].shape == (32,)
+    assert out["azimuthal_method"].iloc[0] == method
+
+
 def test_azimuthal_integration_uses_row_mask_column():
     image = fake_image()
     df = pd.DataFrame(

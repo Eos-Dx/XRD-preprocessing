@@ -273,6 +273,7 @@ def _perform_azimuthal_integration_with_metadata(
     mode: str = "1D",
     calibration_mode: str = "dataframe",
     error_model: str | None = None,
+    method: Any = None,
     thickness_adjustment: bool = True,
     require_thickness_adjustment: bool = True,
     thickness_reference_mm: float | None = None,
@@ -332,15 +333,17 @@ def _perform_azimuthal_integration_with_metadata(
     else:
         raise ValueError("calibration_mode must be 'dataframe' or 'poni'")
 
+    integration_kwargs = {
+        "radial_range": radial_range,
+        "azimuth_range": azimuth_range,
+        "mask": mask,
+        "error_model": error_model,
+    }
+    if method is not None:
+        integration_kwargs["method"] = method
+
     if mode == "1D":
-        result = ai.integrate1d(
-            data,
-            npt,
-            radial_range=radial_range,
-            azimuth_range=azimuth_range,
-            mask=mask,
-            error_model=error_model,
-        )
+        result = ai.integrate1d(data, npt, **integration_kwargs)
         if isinstance(result, tuple):
             radial, intensity = result[0], result[1]
             sigma = result[2] if len(result) > 2 else None
@@ -355,19 +358,12 @@ def _perform_azimuthal_integration_with_metadata(
             "azimuthal_npt": int(npt),
             "azimuthal_npt_azimuthal": None,
             "azimuthal_mode": "1D",
+            "azimuthal_method": method,
         }
         return radial, intensity, sigma, ai.dist, metadata
 
     if mode == "2D":
-        result = ai.integrate2d(
-            data,
-            npt,
-            int(npt_azimuthal),
-            radial_range=radial_range,
-            azimuth_range=azimuth_range,
-            mask=mask,
-            error_model=error_model,
-        )
+        result = ai.integrate2d(data, npt, int(npt_azimuthal), **integration_kwargs)
         if isinstance(result, tuple):
             intensity, radial, azimuthal = result[0], result[1], result[2]
         else:
@@ -381,6 +377,7 @@ def _perform_azimuthal_integration_with_metadata(
             "azimuthal_npt": int(npt),
             "azimuthal_npt_azimuthal": int(npt_azimuthal),
             "azimuthal_mode": "2D",
+            "azimuthal_method": method,
         }
         return radial, intensity, azimuthal, ai.dist, metadata
 
@@ -398,6 +395,7 @@ def perform_azimuthal_integration(
     mode: str = "1D",
     calibration_mode: str = "dataframe",
     error_model: str | None = None,
+    method: Any = None,
     thickness_adjustment: bool = True,
     require_thickness_adjustment: bool = True,
     thickness_reference_mm: float | None = None,
@@ -415,6 +413,7 @@ def perform_azimuthal_integration(
         mode=mode,
         calibration_mode=calibration_mode,
         error_model=error_model,
+        method=method,
         thickness_adjustment=thickness_adjustment,
         require_thickness_adjustment=require_thickness_adjustment,
         thickness_reference_mm=thickness_reference_mm,
@@ -440,6 +439,7 @@ class AzimuthalIntegration(TransformerMixin, BaseEstimator):
     mask: np.ndarray | None = None
     mask_column: str | None = None
     error_model: str | None = None
+    method: Any = None
     thickness_adjustment: bool = True
     require_thickness_adjustment: bool = True
     thickness_reference_mm: float | None = None
@@ -479,6 +479,7 @@ class AzimuthalIntegration(TransformerMixin, BaseEstimator):
                 mode=self.mode,
                 calibration_mode=self.calibration_mode,
                 error_model=self.error_model,
+                method=self.method,
                 thickness_adjustment=self.thickness_adjustment,
                 require_thickness_adjustment=self.require_thickness_adjustment,
                 thickness_reference_mm=thickness_reference_mm,
