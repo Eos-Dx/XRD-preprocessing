@@ -263,7 +263,7 @@ def test_preprocessing_config_loads_multiple_local_extends(tmp_path):
 
 
 def test_preprocessing_config_resolves_project_root_config_extends(tmp_path):
-    project = tmp_path / "Aramis"
+    project = tmp_path / "Product"
     config_root = project / "config"
     shared = config_root / "preprocessing" / "shared"
     shared.mkdir(parents=True)

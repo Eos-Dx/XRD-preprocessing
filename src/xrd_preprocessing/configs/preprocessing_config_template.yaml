@@ -38,7 +38,7 @@ metadata:
 # `quality_exclusions` is the preferred product QC contract: exclude bad
 # session IDs first, and use dates only as an explicit fallback when the
 # session-link column is absent.
-# P1/P2/P3 are the canonical measurement positions for current Aramis data.
+# P1/P2/P3 are example canonical positions; concrete products own this policy.
 filters:
   quality_exclusions:
     enabled: false

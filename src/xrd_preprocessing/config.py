@@ -179,6 +179,7 @@ def _resolve_extends(
     config: dict[str, Any],
     *,
     source_path: Path | None = None,
+    resolution_stack: tuple[str, ...] = (),
 ) -> dict[str, Any]:
     base_names = config.get("extends")
     if base_names is None:
@@ -190,9 +191,21 @@ def _resolve_extends(
     merged: dict[str, Any] = {}
     for base_name in base_names:
         base, base_path = _load_base_config(str(base_name), source_path=source_path)
+        identity = (
+            str(base_path.resolve())
+            if base_path is not None
+            else f"{PREPROCESSING_CONFIG_PACKAGE}:{base_name}"
+        )
+        if identity in resolution_stack:
+            chain = " -> ".join((*resolution_stack, identity))
+            raise ValueError(f"Cyclic preprocessing config extends: {chain}")
         merged = _deep_merge(
             merged,
-            _resolve_extends(base, source_path=base_path),
+            _resolve_extends(
+                base,
+                source_path=base_path,
+                resolution_stack=(*resolution_stack, identity),
+            ),
         )
     merged = _deep_merge(merged, {k: v for k, v in config.items() if k != "extends"})
     return merged

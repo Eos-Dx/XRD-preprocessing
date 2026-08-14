@@ -8,10 +8,10 @@ preprocessing:
 # Product identity. `decision_unit`, `row_unit`, and `grouping_unit` must be
 # explicit so count tables and filters cannot mix patient/specimen/measurement
 # levels silently.
-aramis_preprocessing:
+product_preprocessing:
   name: product_preprocessing
   version: 0.1
-  product: Aramis
+  product: example_product
   clinical_stage: research draft
   decision_unit: patientId
   row_unit: measurementId

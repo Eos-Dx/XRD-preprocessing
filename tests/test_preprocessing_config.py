@@ -50,7 +50,7 @@ def test_bundled_pipeline_preprocessing_template_contract():
     config = load_preprocessing_config("preprocessing_pipeline_config_template.yaml")
 
     assert config["preprocessing"]["version"] == "0.1-pipeline-template"
-    assert config["aramis_preprocessing"]["name"] == "product_preprocessing"
+    assert config["product_preprocessing"]["name"] == "product_preprocessing"
     assert "product_settings" in config
     assert config["filters"]["require_biopsy"] is False
     assert config["filters"]["biopsy_column"] == "biopsy"
@@ -85,7 +85,7 @@ def test_preprocessing_config_can_extend_bundled_template():
     config = load_preprocessing_config(
         {
             "extends": "preprocessing_pipeline_config_template.yaml",
-            "aramis_preprocessing": {
+            "product_preprocessing": {
                 "name": "example_product_preprocessing",
                 "decision_unit": "specimenId",
             },
@@ -97,7 +97,7 @@ def test_preprocessing_config_can_extend_bundled_template():
         }
     )
 
-    assert config["aramis_preprocessing"]["name"] == "example_product_preprocessing"
+    assert config["product_preprocessing"]["name"] == "example_product_preprocessing"
     assert config["filters"]["require_biopsy"] is True
     assert config["raw_data"]["source"] == "gfrm"
     assert config["integration"]["npt"] == 100
@@ -261,3 +261,52 @@ def test_preprocessing_config_extend_errors_and_path_edge(monkeypatch, tmp_path)
         lambda _source: (_ for _ in ()).throw(OSError("bad path")),
     )
     assert config_module._looks_like_existing_path("bad") is False
+
+
+def test_preprocessing_config_rejects_cyclic_extends(tmp_path):
+    first_path = tmp_path / "first.yaml"
+    second_path = tmp_path / "second.yaml"
+    first_path.write_text("extends: second.yaml\n", encoding="utf-8")
+    second_path.write_text("extends: first.yaml\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match="Cyclic preprocessing config extends"):
+        load_preprocessing_config(first_path)
+
+
+def test_preprocessing_config_rejects_direct_self_cycle(tmp_path):
+    config_path = tmp_path / "self.yaml"
+    config_path.write_text("extends: self.yaml\n", encoding="utf-8")
+
+    with pytest.raises(ValueError, match=r"self\.yaml.*self\.yaml"):
+        load_preprocessing_config(config_path)
+
+
+def test_preprocessing_config_reports_three_file_cycle(tmp_path):
+    first_path = tmp_path / "first.yaml"
+    second_path = tmp_path / "second.yaml"
+    third_path = tmp_path / "third.yaml"
+    first_path.write_text("extends: second.yaml\n", encoding="utf-8")
+    second_path.write_text("extends: third.yaml\n", encoding="utf-8")
+    third_path.write_text("extends: first.yaml\n", encoding="utf-8")
+
+    with pytest.raises(ValueError) as exc_info:
+        load_preprocessing_config(first_path)
+
+    message = str(exc_info.value)
+    assert "second.yaml" in message
+    assert "third.yaml" in message
+    assert "first.yaml" in message
+
+
+def test_preprocessing_config_allows_repeated_noncyclic_base(tmp_path):
+    config_path = tmp_path / "repeated.yaml"
+    config_path.write_text(
+        "extends:\n"
+        "- preprocessing_pipeline_config_template.yaml\n"
+        "- preprocessing_pipeline_config_template.yaml\n",
+        encoding="utf-8",
+    )
+
+    config = load_preprocessing_config(config_path)
+
+    assert config["pipeline"]["steps"]
