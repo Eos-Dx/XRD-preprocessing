@@ -8,6 +8,11 @@ import pandas as pd
 import pytest
 
 import xrd_preprocessing.h5 as h5_module
+import xrd_preprocessing._h5_common as h5_common
+import xrd_preprocessing._h5_legacy as h5_legacy
+import xrd_preprocessing._h5_payloads as h5_payloads
+import xrd_preprocessing._h5_poni as h5_poni
+import xrd_preprocessing.h5_measurements as h5_measurements
 from xrd_preprocessing import H5SessionFilter
 
 
@@ -82,7 +87,9 @@ def _write_reader_support_h5(path: Path) -> None:
             measurements = group.create_group("measurements")
             measurement = measurements.create_group("m1")
             measurement.attrs["detector_id"] = 7
-            measurement.create_dataset("raw_file", data=np.asarray([1, 2, 3], dtype=np.uint8))
+            measurement.create_dataset(
+                "raw_file", data=np.asarray([1, 2, 3], dtype=np.uint8)
+            )
 
 
 def test_h5_small_helpers_and_filter_errors(tmp_path):
@@ -96,25 +103,51 @@ def test_h5_small_helpers_and_filter_errors(tmp_path):
         group.create_group("set_002_b")
         group.create_group("set_001_a")
 
-        assert h5_module._attrs(group)["bytes"] == "text"
-        assert h5_module._attrs(group)["scalar"] == 3
-        assert h5_module._attrs(group)["array"] == ["a", "b"]
-        assert h5_module._json_dataset(group, "missing", default={}) == {}
-        assert h5_module._json_dataset(group, "json") == {"a": 1}
-        assert h5_module._scalar_fields(group)["scalar_dataset"] == "value"
-        assert h5_module._first_child_by_prefix(group, "set_").name.endswith("set_001_a")
+        assert h5_common._attrs(group)["bytes"] == "text"
+        assert h5_common._attrs(group)["scalar"] == 3
+        assert h5_common._attrs(group)["array"] == ["a", "b"]
+        assert h5_common._json_dataset(group, "missing", default={}) == {}
+        assert h5_common._json_dataset(group, "json") == {"a": 1}
+        assert h5_common._scalar_fields(group)["scalar_dataset"] == "value"
+        assert h5_common._first_child_by_prefix(group, "set_").name.endswith(
+            "set_001_a"
+        )
 
-    assert h5_module._set_index("set_123_main") == 123
+    assert h5_common._set_index("set_123_main") == 123
     with pytest.raises(ValueError, match="Cannot parse set index"):
-        h5_module._set_index("bad")
-    assert h5_module._allowed_values("sample") == {"SAMPLE"}
-    assert h5_module._matches_allowed("sample", {"SAMPLE"}) is True
-    assert h5_module._timestamp("bad") is None
-    assert h5_module._matches_min_timestamp("bad", "2026-01-01") is False
-    assert h5_module._positive_float("0") is None
-    assert np.isnan(h5_module._poni_q_range_or_nan("bad poni")[0])
+        h5_common._set_index("bad")
+    assert h5_common._allowed_values("sample") == {"SAMPLE"}
+    assert h5_common._matches_allowed("sample", {"SAMPLE"}) is True
+    assert h5_common._timestamp("bad") is None
+    assert h5_common._matches_min_timestamp("bad", "2026-01-01") is False
+    assert h5_common._positive_float("0") is None
+    assert np.isnan(h5_poni._poni_q_range_or_nan("bad poni")[0])
     with pytest.raises(TypeError, match="Expected H5SessionFilter"):
-        h5_module._coerce_filter("bad")
+        h5_common._coerce_filter("bad")
+
+
+def test_h5_public_facade_preserves_supported_imports():
+    expected = {
+        "CALIBRANT_THICKNESS_COLUMN",
+        "CALIBRANT_THICKNESS_MAX_MM",
+        "CALIBRANT_THICKNESS_MIN_MM",
+        "H5ContainerReader",
+        "H5SessionFilter",
+        "calibrant_thickness_h5_filters",
+        "filter_h5_measurement_sets",
+        "filter_h5_session_df",
+        "filter_h5_sessions",
+        "h5_filter_statistics",
+        "h5_measurement_set_counts",
+        "h5_to_df",
+        "list_h5_measurement_stage_sets",
+        "list_h5_measurement_sets",
+        "list_h5_sessions",
+    }
+
+    assert set(h5_module.__all__) == expected
+    for name in expected:
+        assert hasattr(h5_module, name)
 
 
 @pytest.mark.parametrize(
@@ -137,7 +170,11 @@ def test_h5_small_helpers_and_filter_errors(tmp_path):
         ("date<", {"value": "2026-01-02"}, [True, False, False]),
         ("date<=", {"value": "2026-01-01"}, [True, False, False]),
         ("date not in", {"values": ["2026-01-01"]}, [False, True, True]),
-        ("date_between", {"lower": "2026-01-01", "upper": "2026-01-02"}, [True, True, False]),
+        (
+            "date_between",
+            {"lower": "2026-01-01", "upper": "2026-01-02"},
+            [True, True, False],
+        ),
     ],
 )
 def test_h5_filter_mask_ops(op, kwargs, expected):
@@ -156,7 +193,7 @@ def test_h5_filter_mask_ops(op, kwargs, expected):
         else "name"
     )
 
-    mask = h5_module._filter_mask(frame, H5SessionFilter(column, op=op, **kwargs))
+    mask = h5_common._filter_mask(frame, H5SessionFilter(column, op=op, **kwargs))
 
     assert mask.tolist() == expected
 
@@ -165,21 +202,23 @@ def test_h5_filter_mask_invalid_date_and_missing_column():
     frame = pd.DataFrame({"day": ["2026-01-01"]})
 
     with pytest.raises(ValueError, match="Invalid H5 date filter value"):
-        h5_module._filter_mask(frame, H5SessionFilter("day", op="date>=", value="bad"))
+        h5_common._filter_mask(frame, H5SessionFilter("day", op="date>=", value="bad"))
 
     with pytest.raises(ValueError, match="Invalid H5 date filter values"):
-        h5_module._filter_mask(frame, H5SessionFilter("day", op="date_in", values=["bad"]))
+        h5_common._filter_mask(
+            frame, H5SessionFilter("day", op="date_in", values=["bad"])
+        )
 
     with pytest.raises(ValueError, match="requires value or values"):
-        h5_module._filter_mask(frame, H5SessionFilter("day", op="date_in"))
+        h5_common._filter_mask(frame, H5SessionFilter("day", op="date_in"))
 
     with pytest.raises(ValueError, match="requires lower/upper"):
-        h5_module._filter_mask(frame, H5SessionFilter("day", op="between", value=[1]))
+        h5_common._filter_mask(frame, H5SessionFilter("day", op="between", value=[1]))
 
     with pytest.raises(ValueError, match="missing column"):
-        h5_module._filter_mask(frame, H5SessionFilter("missing", op="==", value=1))
+        h5_common._filter_mask(frame, H5SessionFilter("missing", op="==", value=1))
 
-    assert h5_module._filter_mask(
+    assert h5_common._filter_mask(
         frame,
         H5SessionFilter(
             "missing",
@@ -190,11 +229,11 @@ def test_h5_filter_mask_invalid_date_and_missing_column():
     ).tolist() == [True]
 
     with pytest.raises(ValueError, match="Unsupported H5 session filter op"):
-        h5_module._filter_mask(frame, H5SessionFilter("day", op="bad"))
+        h5_common._filter_mask(frame, H5SessionFilter("day", op="bad"))
 
-    assert h5_module._row_matches_filters({"day": "2026-01-01"}, None) is True
+    assert h5_common._row_matches_filters({"day": "2026-01-01"}, None) is True
     assert (
-        h5_module._row_matches_filters(
+        h5_common._row_matches_filters(
             {"day": "2026-01-01"},
             [H5SessionFilter("day", op="date>=", value="2026-01-02")],
         )
@@ -212,8 +251,8 @@ def test_h5_measurement_set_counts_and_filter_statistics():
     )
     after = before.iloc[:2].copy()
 
-    counts = h5_module.h5_measurement_set_counts(before)
-    stats = h5_module.h5_filter_statistics(before, after)
+    counts = h5_measurements.h5_measurement_set_counts(before)
+    stats = h5_measurements.h5_filter_statistics(before, after)
 
     assert counts["measurements"] == 3
     assert counts["patients"] == 2
@@ -233,22 +272,69 @@ def test_h5_file_resolution_and_dataset_helpers(tmp_path):
     gfrm.write_bytes(b"fake")
     _write_reader_support_h5(container_path)
 
-    assert h5_module._resolve_file_path(str(gfrm), container_path=container_path, raw_root=None) == gfrm
-    assert h5_module._resolve_file_path("frame.gfrm", container_path=container_path, raw_root=tmp_path / "raw") == gfrm
-    assert h5_module._resolve_file_path("missing.gfrm", container_path=container_path, raw_root=tmp_path) is None
-    assert h5_module._first_gfrm_path_from_measurements(
-        [{"file_path": "frame.gfrm"}],
-        container_path=container_path,
-        raw_root=tmp_path / "raw",
-    ) == gfrm
-    assert h5_module._set_dataset_from_file(container_path, 1, "artifacts/poni") == "Distance: 0.1\n"
+    assert (
+        h5_payloads._resolve_file_path(
+            str(gfrm), container_path=container_path, raw_root=None
+        )
+        == gfrm
+    )
+    assert (
+        h5_payloads._resolve_file_path(
+            "frame.gfrm", container_path=container_path, raw_root=tmp_path / "raw"
+        )
+        == gfrm
+    )
+    assert (
+        h5_payloads._resolve_file_path(
+            "missing.gfrm", container_path=container_path, raw_root=tmp_path
+        )
+        is None
+    )
+    assert (
+        h5_payloads._first_gfrm_path_from_measurements(
+            [{"file_path": "frame.gfrm"}],
+            container_path=container_path,
+            raw_root=tmp_path / "raw",
+        )
+        == gfrm
+    )
+    assert (
+        h5_payloads._set_dataset_from_file(container_path, 1, "artifacts/poni")
+        == "Distance: 0.1\n"
+    )
     np.testing.assert_array_equal(
-        h5_module._first_measurement_dataset_from_file(container_path, 1, "raw_file"),
+        h5_payloads._first_measurement_dataset_from_file(container_path, 1, "raw_file"),
         np.asarray([1, 2, 3], dtype=np.uint8),
     )
-    assert h5_module._json_set_dataset_from_file(container_path, 1, "metadata") == {"idx": 1}
-    assert h5_module._set_dataset_from_file(container_path, 9, "artifacts/poni") is None
-    assert h5_module._first_measurement_dataset_from_file(container_path, 9, "raw_file") is None
+    assert h5_payloads._json_set_dataset_from_file(container_path, 1, "metadata") == {
+        "idx": 1
+    }
+    assert (
+        h5_payloads._set_dataset_from_file(container_path, 9, "artifacts/poni") is None
+    )
+    assert (
+        h5_payloads._first_measurement_dataset_from_file(container_path, 9, "raw_file")
+        is None
+    )
+
+
+def test_embedded_gfrm_bytes_are_reopenable_before_decode(monkeypatch):
+    observed: dict[str, Path] = {}
+
+    def fake_gfrm_to_photons(path):
+        reopened = Path(path)
+        assert reopened.read_bytes() == b"gfrm-bytes"
+        observed["path"] = reopened
+        return np.ones((2, 2)), {"decoder": "fake"}
+
+    monkeypatch.setattr(h5_payloads, "gfrm_to_photons", fake_gfrm_to_photons)
+
+    photons, metadata = h5_payloads._decode_embedded_gfrm(b"gfrm-bytes", "frame.gfrm")
+
+    np.testing.assert_array_equal(photons, np.ones((2, 2)))
+    assert metadata["embedded_raw_file"] is True
+    assert metadata["source_path"] == "frame.gfrm"
+    assert not observed["path"].exists()
 
 
 def test_h5_rows_from_fake_container_reader_gfrm_and_raw(monkeypatch, tmp_path):
@@ -259,14 +345,16 @@ def test_h5_rows_from_fake_container_reader_gfrm_and_raw(monkeypatch, tmp_path):
     for idx in (1, 2):
         (raw_root / f"set_{idx:03d}.gfrm").write_bytes(b"fake")
 
-    monkeypatch.setattr(h5_module, "_open_container_reader", lambda _path: FakeContainer())
     monkeypatch.setattr(
-        h5_module,
+        h5_legacy, "_open_container_reader", lambda _path: FakeContainer()
+    )
+    monkeypatch.setattr(
+        h5_legacy,
         "gfrm_to_photons",
         lambda _path: (np.ones((2, 2)), {"decoder": "fake"}),
     )
 
-    calibration_rows, measurement_rows = h5_module._rows_from_container_reader(
+    calibration_rows, measurement_rows = h5_legacy._rows_from_container_reader(
         h5_path,
         data_preference="gfrm",
         raw_root=raw_root,
@@ -286,7 +374,7 @@ def test_h5_rows_from_fake_container_reader_gfrm_and_raw(monkeypatch, tmp_path):
     assert measurement_rows[0]["processing_config"] == {"set_idx": 1}
     assert measurement_rows[0]["detector_measurements"][0]["detector_name"] == "fake"
 
-    _, raw_rows = h5_module._rows_from_container_reader(
+    _, raw_rows = h5_legacy._rows_from_container_reader(
         h5_path,
         data_preference="raw",
         raw_root=None,
@@ -299,16 +387,18 @@ def test_h5_rows_from_fake_container_reader_gfrm_and_raw(monkeypatch, tmp_path):
     assert raw_rows[0]["measurement_data_source"] == "container_raw_data"
 
 
-def test_h5_rows_from_fake_container_reader_error_and_drop_branches(monkeypatch, tmp_path):
+def test_h5_rows_from_fake_container_reader_error_and_drop_branches(
+    monkeypatch, tmp_path
+):
     h5_path = tmp_path / "reader.h5"
     _write_reader_support_h5(h5_path)
     monkeypatch.setattr(
-        h5_module,
+        h5_legacy,
         "_open_container_reader",
         lambda _path: FakeContainer(started_at="2025-01-01T10:00:00"),
     )
 
-    assert h5_module._rows_from_container_reader(
+    assert h5_legacy._rows_from_container_reader(
         h5_path,
         data_preference="raw",
         raw_root=None,
@@ -317,9 +407,13 @@ def test_h5_rows_from_fake_container_reader_error_and_drop_branches(monkeypatch,
         set_category=None,
     ) == ([], [])
 
-    monkeypatch.setattr(h5_module, "_open_container_reader", lambda _path: FakeContainer(raw_data=None))
+    monkeypatch.setattr(
+        h5_legacy,
+        "_open_container_reader",
+        lambda _path: FakeContainer(raw_data=None),
+    )
     with pytest.raises(ValueError, match="data_preference must be one of"):
-        h5_module._rows_from_container_reader(
+        h5_legacy._rows_from_container_reader(
             h5_path,
             data_preference="bad",
             raw_root=None,
@@ -329,7 +423,7 @@ def test_h5_rows_from_fake_container_reader_error_and_drop_branches(monkeypatch,
         )
 
     with pytest.raises(ValueError, match="requires convert_gfrm"):
-        h5_module._rows_from_container_reader(
+        h5_legacy._rows_from_container_reader(
             h5_path,
             data_preference="gfrm",
             raw_root=None,
@@ -339,14 +433,16 @@ def test_h5_rows_from_fake_container_reader_error_and_drop_branches(monkeypatch,
         )
 
     drop_stats = {}
-    _, rows = h5_module._rows_from_container_reader(
+    _, rows = h5_legacy._rows_from_container_reader(
         h5_path,
         data_preference="raw",
         raw_root=None,
         convert_gfrm=True,
         session_started_at_min=None,
         set_category="SAMPLE",
-        measurement_filters=[H5SessionFilter("specimen_status", op="in", values=["CANCER"])],
+        measurement_filters=[
+            H5SessionFilter("specimen_status", op="in", values=["CANCER"])
+        ],
         drop_missing_sample_thickness=True,
         drop_stats=drop_stats,
     )

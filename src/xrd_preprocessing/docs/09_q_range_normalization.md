@@ -7,9 +7,9 @@ QRangeNormalizer       area normalization: integral in window becomes 1
 QRangeValueNormalizer  value normalization: statistic in window becomes 1
 ```
 
-For Aramis product preprocessing, use `QRangeValueNormalizer` with
+For value-based product normalization, use `QRangeValueNormalizer` with
 `statistic="median"` so the typical intensity in the normalization window is
-equal to 1.
+equal to 1. The product repository owns the selected q window.
 
 Default range:
 

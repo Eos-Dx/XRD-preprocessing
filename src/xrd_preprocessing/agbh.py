@@ -11,7 +11,7 @@ import pandas as pd
 
 from ._compat import BaseEstimator, TransformerMixin
 from .filters import ColumnValueFilter
-from .h5 import H5SessionFilter
+from ._h5_common import H5SessionFilter
 
 AGBH_D_SPACING_NM = 5.838
 AG_KBETA_TO_KALPHA_Q_RATIO = 0.886

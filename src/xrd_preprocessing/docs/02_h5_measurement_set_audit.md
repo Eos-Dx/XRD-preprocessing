@@ -26,3 +26,13 @@ record which sessions will be materialized
 This stage should not change detector data. It exists to make product
 preprocessing auditable and cheap to inspect before frame decoding.
 
+Each measurement-set row also carries PONI parsing audit fields:
+
+```text
+poni_geometry_status       valid | missing | invalid
+poni_geometry_error_code   null | missing_poni | geometry_parse_failed
+poni_geometry_error        null | parser error text
+```
+
+These fields are diagnostic only. Existing PONI q-range values and downstream
+selection behavior remain unchanged.

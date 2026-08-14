@@ -3,6 +3,11 @@
 `H5ContainerReader` reads selected Eos-Dx container v0.3 sessions into
 DataFrames. `h5_to_df` is a compatibility wrapper around this reader.
 
+`xrd_preprocessing.h5` remains the public compatibility facade. Internal H5
+implementation is split into metadata/filtering, measurement-set inventory,
+payload decoding, PONI audit, active reader, and legacy compatibility modules;
+public imports from `xrd_preprocessing.h5` remain unchanged.
+
 Standalone `xrd-session` files and combined `xrd-session-archive` files are
 opened directly with `h5py`. Archive sessions are not copied to temporary
 standalone files.
@@ -48,7 +53,7 @@ For a combined archive with product/user supplied H5 filters:
 
 ```python
 reader = H5ContainerReader(
-    "data/product-aramis-data/combined_archive.h5",
+    "/path/to/product_archive.h5",
     data_preference="gfrm",
     drop_missing_sample_thickness=True,
     h5_filters=[
@@ -85,7 +90,7 @@ To inspect archive metadata without loading detector arrays:
 
 ```python
 selected_sessions = filter_h5_sessions(
-    "data/product-aramis-data/combined_archive.h5",
+    "/path/to/product_archive.h5",
     [
         H5SessionFilter("specimen_status", op="in", values=["BENIGN", "CANCER"]),
         H5SessionFilter("poni_q_max_nm_inv", op=">=", value=23.0),
@@ -162,6 +167,10 @@ measurement_data_source = container_raw_data
 Use this only to inspect the Fabio-decoded ADU matrix stored in `/raw/data`.
 Product preprocessing should use `data_preference="gfrm"` so embedded
 `measurements/*/raw_file` bytes go through `gfrm_to_photons`.
+
+Embedded GFRM bytes are written to a temporary `.gfrm`, then its handle is
+closed before `gfrm_to_photons` reopens the path. This preserves behavior on
+Linux/macOS and avoids the Windows exclusive-lock `PermissionError`.
 
 Preferred H5-level thickness availability filter:
 

@@ -12,13 +12,10 @@ import numpy as np
 import pandas as pd
 
 from .._compat import BaseEstimator, TransformerMixin
-from ..h5 import (
-    H5SessionFilter,
-    filter_h5_session_df,
-    h5_to_df,
-    list_h5_measurement_stage_sets,
-    list_h5_sessions,
-)
+from .._h5_common import H5SessionFilter
+from ..h5_measurements import list_h5_measurement_stage_sets
+from ..h5_reader import h5_to_df
+from ..h5_sessions import filter_h5_session_df, list_h5_sessions
 
 
 def _manifest_from_input(X: str | Path | Mapping[str, Any]) -> dict[str, Any]:

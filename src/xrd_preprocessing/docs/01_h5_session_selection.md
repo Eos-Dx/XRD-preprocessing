@@ -33,7 +33,7 @@ ColumnValueFilter
 ```python
 from xrd_preprocessing import H5SessionFilter, filter_h5_sessions, h5_to_df
 
-archive = "data/product-aramis-data/combined_archive.h5"
+archive = "/path/to/product_archive.h5"
 
 selected_sessions = filter_h5_sessions(
     archive,
@@ -180,6 +180,12 @@ poni_calculated_distance_m
 h5_sample_set_count
 h5_sample_poni_count
 h5_sample_all_sets_have_poni
+h5_sample_valid_poni_count
+h5_sample_invalid_poni_count
+h5_sample_all_sets_have_valid_poni
+poni_geometry_status
+poni_geometry_error_code
+poni_geometry_error
 h5_sample_thickness_count
 h5_sample_all_sets_have_thickness
 sample_thickness_mm_min
@@ -196,6 +202,12 @@ h5_filters = [
 
 keeps only sessions whose SAMPLE measurements can physically cover the product
 q range before GFRM decode.
+
+`poni_geometry_status`, `poni_geometry_error_code`, and
+`poni_geometry_error` are audit-only fields. They distinguish a missing PONI
+from a PONI that is present but cannot be parsed. They do not replace or change
+the existing numeric q-range fields: invalid or missing geometry remains `NaN`
+and therefore does not pass a numeric q-coverage filter.
 
 Likewise, sample-thickness availability can be checked before `h5_to_df`:
 
@@ -348,7 +360,7 @@ measurement_data = gfrm_to_photons(embedded raw_file fallback)
 ```bash
 PYTHONPATH=src:/Users/sad/dev/container/src \
 python examples/01_h5_session_filter_demo.py \
-  --input /Users/sad/dev/eos_play/jupyter_notebooks/Clinical_trials/data/product-aramis-data/combined_archive.h5 \
+  --input /path/to/product_archive.h5 \
   --output /tmp/tiny_h5_filter_demo.h5
 ```
 

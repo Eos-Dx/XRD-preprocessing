@@ -134,7 +134,7 @@ io.output_joblib_path
 ```
 
 These paths let a product command run from a single config file, for example
-`python -m aramis preprocess --config ...`. Relative paths are resolved by the
+`python -m <product> preprocess --config ...`. Relative paths are resolved by the
 product package that owns the concrete YAML.
 
 When preprocessing writes joblib output, product code should prefer
@@ -266,7 +266,7 @@ Combined archive with product/user supplied filters:
 from xrd_preprocessing import H5SessionFilter, h5_to_df
 
 calibration_df, measurement_df = h5_to_df(
-    "data/product-aramis-data/combined_archive.h5",
+    "/path/to/product_archive.h5",
     data_preference="gfrm",
     drop_missing_sample_thickness=True,
     h5_filters=[
@@ -394,7 +394,7 @@ longer detector distance can make the requested q range physically unavailable
 integrating outside available geometry gives an invalid product profile
 ```
 
-Example for Aramis-style q coverage:
+Example for product-defined q coverage:
 
 ```python
 from xrd_preprocessing import H5SessionFilter, h5_to_df

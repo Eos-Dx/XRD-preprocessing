@@ -18,6 +18,7 @@ from xrd_preprocessing import (  # noqa: E402
     filter_h5_session_df,
     filter_h5_sessions,
     h5_to_df,
+    list_h5_measurement_sets,
     list_h5_measurement_stage_sets,
     list_h5_sessions,
 )
@@ -61,7 +62,9 @@ def test_h5_to_df_v03_roundtrip(tmp_path):
         data=None,
     )
     _, _, path = build_session_container(
-        make_session(sets=[make_set(measurements=[measurement], raw=raw, processed=processed)]),
+        make_session(
+            sets=[make_set(measurements=[measurement], raw=raw, processed=processed)]
+        ),
         tmp_path / "container",
     )
 
@@ -75,7 +78,9 @@ def test_h5_to_df_v03_roundtrip(tmp_path):
     assert row["patientId"] == "PAT001"
     assert row["specimenId"] == "PAT001-S01"
     assert row["measurement_data_source"] == "gfrm_to_photons"
-    np.testing.assert_allclose(row["measurement_data"], expected, rtol=0, atol=0, equal_nan=True)
+    np.testing.assert_allclose(
+        row["measurement_data"], expected, rtol=0, atol=0, equal_nan=True
+    )
     assert np.array_equal(row["raw_data"], raw)
     assert np.array_equal(row["processed_data"], processed)
     assert row["ponifile"] == "Distance: 0.17\n"
@@ -260,7 +265,7 @@ def test_h5_container_reader_reads_archive_without_temp_copy(
     pytest.importorskip("container.v0_3")
     from _factory_v0_3 import make_measurement, make_session, make_set
     from container.v0_3 import build_session_container
-    import xrd_preprocessing.h5 as h5_module
+    import xrd_preprocessing._h5_legacy as h5_legacy
 
     raw = np.arange(16, dtype=np.float32).reshape(4, 4)
     measurement = make_measurement(file_path="sample.gfrm", data=raw)
@@ -278,7 +283,7 @@ def test_h5_container_reader_reads_archive_without_temp_copy(
             group["sample_01_PAT001"].attrs[key] = value
 
     monkeypatch.setattr(
-        h5_module,
+        h5_legacy,
         "_copy_archive_session_to_file",
         lambda *_args, **_kwargs: pytest.fail("archive session was temp-copied"),
     )
@@ -486,6 +491,58 @@ def test_h5_session_filters_can_use_poni_q_range_before_frame_loading(tmp_path):
     assert selected_df["archive_session_name"].tolist() == ["sample_01_short"]
 
 
+def test_invalid_poni_is_audited_without_changing_q_selection(tmp_path):
+    pytest.importorskip("container.v0_3")
+    from _factory_v0_3 import make_measurement, make_session, make_set
+    from container.v0_3 import build_session_container
+
+    raw = np.arange(16, dtype=np.float32).reshape(4, 4)
+    measurement = make_measurement(file_path="sample.gfrm", data=raw)
+    _, _, invalid_path = build_session_container(
+        make_session(
+            sets=[make_set(measurements=[measurement], raw=raw, poni_text="invalid")]
+        ),
+        tmp_path / "invalid",
+    )
+    _, _, valid_path = build_session_container(
+        make_session(
+            sets=[make_set(measurements=[measurement], raw=raw, poni_text=fake_poni())]
+        ),
+        tmp_path / "valid",
+    )
+    archive_path = tmp_path / "combined_archive.h5"
+    with h5py.File(archive_path, "w") as dst:
+        dst.attrs["schema_version"] = "0.3"
+        dst.attrs["format"] = "xrd-session-archive"
+        group = dst.create_group("calib_test")
+        for name, path in [
+            ("sample_01_invalid", invalid_path),
+            ("sample_02_valid", valid_path),
+        ]:
+            with h5py.File(path, "r") as src:
+                src.copy(src["session"], group, name=name)
+                for key, value in src.attrs.items():
+                    group[name].attrs[key] = value
+
+    session_df = list_h5_sessions(archive_path)
+    set_df = list_h5_measurement_sets(archive_path)
+    selected_df = filter_h5_sessions(
+        archive_path,
+        [H5SessionFilter("poni_q_max_nm_inv", op=">=", value=0.5)],
+        session_category="SAMPLE",
+    )
+
+    invalid = session_df.loc[
+        session_df["archive_session_name"] == "sample_01_invalid"
+    ].iloc[0]
+    assert invalid["poni_geometry_status"] == "invalid"
+    assert invalid["poni_geometry_error_code"] == "geometry_parse_failed"
+    assert invalid["h5_sample_invalid_poni_count"] == 1
+    assert np.isnan(invalid["poni_q_max_nm_inv"])
+    assert set(set_df["poni_geometry_status"]) == {"invalid", "valid"}
+    assert selected_df["archive_session_name"].tolist() == ["sample_02_valid"]
+
+
 def test_h5_poni_geometry_transformer_precedes_session_selection(tmp_path):
     pytest.importorskip("container.v0_3")
     from _factory_v0_3 import make_measurement, make_session, make_set
@@ -662,7 +719,9 @@ def test_h5_to_df_can_convert_raw_gfrm_path(tmp_path):
         data=None,
     )
     _, _, path = build_session_container(
-        make_session(sets=[make_set(measurements=[measurement], raw=None, processed=None)]),
+        make_session(
+            sets=[make_set(measurements=[measurement], raw=None, processed=None)]
+        ),
         tmp_path / "container",
     )
 
@@ -672,7 +731,9 @@ def test_h5_to_df_can_convert_raw_gfrm_path(tmp_path):
     assert row["measurement_data_source"] == "gfrm_to_photons"
     assert row["gfrm_path"].endswith("20260608_112438_Water_20mm_Main.gfrm")
     assert row["gfrm_conversion_metadata"]["baseline_adu"] == 64.0
-    np.testing.assert_allclose(row["measurement_data"], expected, rtol=0, atol=0, equal_nan=True)
+    np.testing.assert_allclose(
+        row["measurement_data"], expected, rtol=0, atol=0, equal_nan=True
+    )
 
 
 def test_h5_to_df_requires_patient_and_specimen_ids(tmp_path):
