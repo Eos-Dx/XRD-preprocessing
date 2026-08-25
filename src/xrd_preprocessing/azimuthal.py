@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+from collections.abc import Mapping
 from dataclasses import dataclass
 from functools import lru_cache
 from typing import Any
@@ -13,6 +14,66 @@ import pandas as pd
 
 from ._compat import BaseEstimator, TransformerMixin
 from .faulty_pixels import create_mask
+
+
+@dataclass(frozen=True)
+class PolarCakeResult:
+    """Structured pyFAI 2D integration result on fixed q and azimuth axes."""
+
+    intensity: np.ndarray
+    q: np.ndarray
+    azimuth: np.ndarray
+    sigma: np.ndarray | None
+    sum_variance: np.ndarray | None
+    count: np.ndarray | None
+    error_model: str | None
+    distance_m: float
+    metadata: Mapping[str, object]
+
+    def __post_init__(self) -> None:
+        intensity = np.asarray(self.intensity)
+        q = np.asarray(self.q)
+        azimuth = np.asarray(self.azimuth)
+        expected_shape = (azimuth.size, q.size)
+        if q.ndim != 1 or azimuth.ndim != 1:
+            raise ValueError("Polar-cake q and azimuth axes must be one-dimensional.")
+        if intensity.shape != expected_shape:
+            raise ValueError(
+                "Polar-cake intensity shape must be (azimuth bins, q bins); "
+                f"expected {expected_shape}, got {intensity.shape}."
+            )
+        for name, value in (
+            ("sigma", self.sigma),
+            ("sum_variance", self.sum_variance),
+            ("count", self.count),
+        ):
+            if value is not None and np.asarray(value).shape != expected_shape:
+                raise ValueError(
+                    f"Polar-cake {name} shape must match intensity shape "
+                    f"{expected_shape}."
+                )
+        object.__setattr__(self, "intensity", intensity)
+        object.__setattr__(self, "q", q)
+        object.__setattr__(self, "azimuth", azimuth)
+        if self.sigma is not None:
+            object.__setattr__(self, "sigma", np.asarray(self.sigma))
+        if self.sum_variance is not None:
+            object.__setattr__(self, "sum_variance", np.asarray(self.sum_variance))
+        if self.count is not None:
+            object.__setattr__(self, "count", np.asarray(self.count))
+        if self.error_model is not None:
+            object.__setattr__(self, "error_model", str(self.error_model))
+        object.__setattr__(self, "distance_m", float(self.distance_m))
+        object.__setattr__(self, "metadata", dict(self.metadata))
+
+
+@dataclass(frozen=True)
+class _RadialIntegrationResult:
+    q: np.ndarray
+    intensity: np.ndarray
+    sigma: np.ndarray | None
+    distance_m: float
+    metadata: Mapping[str, object]
 
 
 def _pyfai():
@@ -279,7 +340,7 @@ def _perform_azimuthal_integration_with_metadata(
     thickness_reference_column: str | None = None,
     sample_thickness_column: str = "sample_thickness_mm",
 ):
-    """Integrate one detector image and return profile plus row-level metadata."""
+    """Integrate one detector image and return a structured internal result."""
     data = np.asarray(row[column])
     row_mask = row.get(mask_column) if mask_column is not None else None
     mask_source = "none"
@@ -355,8 +416,17 @@ def _perform_azimuthal_integration_with_metadata(
             "azimuthal_npt": int(npt),
             "azimuthal_npt_azimuthal": None,
             "azimuthal_mode": "1D",
+            "azimuthal_error_model": error_model,
+            "azimuthal_radial_range": radial_range,
+            "azimuthal_range": azimuth_range,
         }
-        return radial, intensity, sigma, ai.dist, metadata
+        return _RadialIntegrationResult(
+            q=np.asarray(radial),
+            intensity=np.asarray(intensity),
+            sigma=None if sigma is None else np.asarray(sigma),
+            distance_m=float(ai.dist),
+            metadata=metadata,
+        )
 
     if mode == "2D":
         result = ai.integrate2d(
@@ -368,12 +438,28 @@ def _perform_azimuthal_integration_with_metadata(
             mask=mask,
             error_model=error_model,
         )
-        if isinstance(result, tuple):
-            intensity, radial, azimuthal = result[0], result[1], result[2]
-        else:
+        if all(
+            hasattr(result, name) for name in ("intensity", "radial", "azimuthal")
+        ):
             intensity = result.intensity
             radial = result.radial
             azimuthal = result.azimuthal
+            sigma = getattr(result, "sigma", None)
+            sum_variance = getattr(result, "sum_variance", None)
+            count = getattr(result, "count", None)
+            result_error_model = getattr(result, "error_model", None) or error_model
+            result_unit = getattr(result, "unit", None)
+            result_method = getattr(result, "method", None)
+            result_metadata = getattr(result, "metadata", None)
+        else:
+            intensity, radial, azimuthal = result[0], result[1], result[2]
+            sigma = result[3] if len(result) > 3 else None
+            sum_variance = None
+            count = None
+            result_error_model = error_model
+            result_unit = None
+            result_method = None
+            result_metadata = None
         metadata = {
             **thickness_meta,
             "azimuthal_mask_source": mask_source,
@@ -381,8 +467,26 @@ def _perform_azimuthal_integration_with_metadata(
             "azimuthal_npt": int(npt),
             "azimuthal_npt_azimuthal": int(npt_azimuthal),
             "azimuthal_mode": "2D",
+            "azimuthal_error_model": error_model,
+            "azimuthal_radial_range": radial_range,
+            "azimuthal_range": azimuth_range,
+            "pyfai_unit": None if result_unit is None else str(result_unit),
+            "pyfai_method": None if result_method is None else str(result_method),
+            "pyfai_metadata": result_metadata,
         }
-        return radial, intensity, azimuthal, ai.dist, metadata
+        return PolarCakeResult(
+            intensity=np.asarray(intensity),
+            q=np.asarray(radial),
+            azimuth=np.asarray(azimuthal),
+            sigma=None if sigma is None else np.asarray(sigma),
+            sum_variance=(
+                None if sum_variance is None else np.asarray(sum_variance)
+            ),
+            count=None if count is None else np.asarray(count),
+            error_model=result_error_model,
+            distance_m=float(ai.dist),
+            metadata=metadata,
+        )
 
     raise ValueError("mode must be '1D' or '2D'")
 
@@ -405,7 +509,7 @@ def perform_azimuthal_integration(
     sample_thickness_column: str = "sample_thickness_mm",
 ):
     """Integrate one detector image into one 1D or 2D pyFAI profile."""
-    radial, intensity, sigma_or_azimuthal, distance, _ = _perform_azimuthal_integration_with_metadata(
+    result = _perform_azimuthal_integration_with_metadata(
         row,
         column=column,
         npt=npt,
@@ -421,7 +525,47 @@ def perform_azimuthal_integration(
         thickness_reference_column=thickness_reference_column,
         sample_thickness_column=sample_thickness_column,
     )
-    return radial, intensity, sigma_or_azimuthal, distance
+    if isinstance(result, PolarCakeResult):
+        return result.q, result.intensity, result.azimuth, result.distance_m
+    return result.q, result.intensity, result.sigma, result.distance_m
+
+
+def perform_polar_cake_integration(
+    row: pd.Series,
+    *,
+    column: str = "measurement_data",
+    npt: int = 100,
+    npt_azimuthal: int = 360,
+    mask: np.ndarray | None = None,
+    mask_column: str | None = None,
+    calibration_mode: str = "dataframe",
+    error_model: str | None = None,
+    thickness_adjustment: bool = True,
+    require_thickness_adjustment: bool = True,
+    thickness_reference_mm: float | None = None,
+    thickness_reference_column: str | None = None,
+    sample_thickness_column: str = "sample_thickness_mm",
+) -> PolarCakeResult:
+    """Integrate one detector image into a structured 2D polar cake."""
+    result = _perform_azimuthal_integration_with_metadata(
+        row,
+        column=column,
+        npt=npt,
+        npt_azimuthal=npt_azimuthal,
+        mask=mask,
+        mask_column=mask_column,
+        mode="2D",
+        calibration_mode=calibration_mode,
+        error_model=error_model,
+        thickness_adjustment=thickness_adjustment,
+        require_thickness_adjustment=require_thickness_adjustment,
+        thickness_reference_mm=thickness_reference_mm,
+        thickness_reference_column=thickness_reference_column,
+        sample_thickness_column=sample_thickness_column,
+    )
+    if not isinstance(result, PolarCakeResult):
+        raise RuntimeError("Expected a 2D polar-cake integration result.")
+    return result
 
 
 @dataclass
@@ -488,14 +632,14 @@ class AzimuthalIntegration(TransformerMixin, BaseEstimator):
             axis=1,
         )
 
-        out[self.q_range_column] = [item[0] for item in results]
-        out[self.output_column] = [item[1] for item in results]
+        out[self.q_range_column] = [item.q for item in results]
+        out[self.output_column] = [item.intensity for item in results]
         if self.mode == "1D":
-            out[self.sigma_column] = [item[2] for item in results]
+            out[self.sigma_column] = [item.sigma for item in results]
         else:
-            out["azimuthal_positions"] = [item[2] for item in results]
-        out["calculated_distance"] = [item[3] for item in results]
-        metadata = [item[4] for item in results]
+            out["azimuthal_positions"] = [item.azimuth for item in results]
+        out["calculated_distance"] = [item.distance_m for item in results]
+        metadata = [item.metadata for item in results]
         for key in metadata[0] if metadata else []:
             out[key] = [item.get(key) for item in metadata]
         return out

@@ -15,8 +15,10 @@ from .agbh import (
 )
 from .azimuthal import (
     AzimuthalIntegration,
+    PolarCakeResult,
     estimate_poni_q_range_nm_inv,
     perform_azimuthal_integration,
+    perform_polar_cake_integration,
 )
 from .artifacts import (
     LEGACY_PREPROCESSING_ARTIFACT_VERSION,
@@ -117,9 +119,19 @@ from .gfrm import (
 )
 from .snr import SNRTransformer, calculate_snr
 from .snapshots import RadialProfileSnapshot
+from .uncertainty import (
+    DetectorPoissonDraws,
+    IntegratedGaussianDraws,
+    NuisanceDraws,
+    NuisanceSamplingHooks,
+    sample_detector_poisson,
+    sample_integrated_gaussian,
+    sample_nuisance_effects,
+)
 
 __all__ = [
     "AzimuthalIntegration",
+    "DetectorPoissonDraws",
     "AGBH_D_SPACING_NM",
     "AG_KBETA_TO_KALPHA_Q_RATIO",
     "AgBHMonochromaticityFilter",
@@ -147,11 +159,15 @@ __all__ = [
     "JoblibWriterTransformer",
     "KeepColumnsTransformer",
     "MetadataFilter",
+    "IntegratedGaussianDraws",
+    "NuisanceDraws",
+    "NuisanceSamplingHooks",
     "PatientFilter",
     "PatientSpecimenValidityFilter",
     "PairedGroupFilter",
     "PREPROCESSING_ARTIFACT_KIND",
     "PREPROCESSING_ARTIFACT_VERSION",
+    "PolarCakeResult",
     "PIPELINE_SPEC_VERSION",
     "LEGACY_PREPROCESSING_ARTIFACT_VERSION",
     "SUPPORTED_PREPROCESSING_ARTIFACT_VERSIONS",
@@ -204,11 +220,15 @@ __all__ = [
     "parse_gfrm_header",
     "preprocessing_config_path",
     "perform_azimuthal_integration",
+    "perform_polar_cake_integration",
     "read_gfrm_adu",
     "read_gfrm_as_photons",
     "read_gfrm_with_fabio",
     "save_preprocessing_artifact",
     "save_gfrm_as_npy",
+    "sample_detector_poisson",
+    "sample_integrated_gaussian",
+    "sample_nuisance_effects",
     "pipeline_spec_sha256",
     "resolve_pipeline_spec",
     "transformer_registry",

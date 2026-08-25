@@ -2,7 +2,12 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from xrd_preprocessing import AzimuthalIntegration, perform_azimuthal_integration
+from xrd_preprocessing import (
+    AzimuthalIntegration,
+    PolarCakeResult,
+    perform_azimuthal_integration,
+    perform_polar_cake_integration,
+)
 import xrd_preprocessing.azimuthal as azimuthal_module
 
 
@@ -54,6 +59,83 @@ def test_perform_azimuthal_integration_fake_poni_image():
     assert sigma is None
     assert distance == 0.1
     assert np.isfinite(intensity).all()
+
+
+def test_polar_cake_preserves_pyfai_uncertainty_and_axes():
+    row = pd.Series(
+        {
+            "measurement_data": fake_image(),
+            "ponifile": fake_poni(),
+            "interpolation_q_range": None,
+            "azimuthal_range": None,
+            "sample_thickness_mm": 11.0,
+        }
+    )
+
+    result = perform_polar_cake_integration(
+        row,
+        npt=8,
+        npt_azimuthal=6,
+        calibration_mode="poni",
+        error_model="poisson",
+        thickness_reference_mm=11.0,
+    )
+
+    assert isinstance(result, PolarCakeResult)
+    assert result.q.shape == (8,)
+    assert result.azimuth.shape == (6,)
+    assert result.intensity.shape == (6, 8)
+    assert result.sigma is not None
+    assert result.sigma.shape == result.intensity.shape
+    assert result.sum_variance is not None
+    assert result.sum_variance.shape == result.intensity.shape
+    assert result.count is not None
+    assert result.count.shape == result.intensity.shape
+    assert result.error_model is not None
+    assert result.metadata["azimuthal_mode"] == "2D"
+    assert result.metadata["azimuthal_error_model"] == "poisson"
+    assert result.metadata["pyfai_unit"] == "(q_nm^-1, chi_deg)"
+
+
+def test_legacy_2d_tuple_and_1d_public_behavior_remain_compatible():
+    row = pd.Series(
+        {
+            "measurement_data": fake_image(),
+            "ponifile": fake_poni(),
+            "interpolation_q_range": None,
+            "azimuthal_range": None,
+            "sample_thickness_mm": 11.0,
+        }
+    )
+
+    q, cake, azimuth, distance = perform_azimuthal_integration(
+        row,
+        npt=8,
+        npt_azimuthal=6,
+        mode="2D",
+        calibration_mode="poni",
+        error_model="poisson",
+        thickness_reference_mm=11.0,
+    )
+    radial_q, radial_intensity, radial_sigma, radial_distance = (
+        perform_azimuthal_integration(
+            row,
+            npt=8,
+            mode="1D",
+            calibration_mode="poni",
+            error_model="poisson",
+            thickness_reference_mm=11.0,
+        )
+    )
+
+    assert q.shape == (8,)
+    assert cake.shape == (6, 8)
+    assert azimuth.shape == (6,)
+    assert distance == 0.1
+    assert radial_q.shape == (8,)
+    assert radial_intensity.shape == (8,)
+    assert radial_sigma.shape == (8,)
+    assert radial_distance == 0.1
 
 
 def test_azimuthal_integration_transform_fake_poni_image():
