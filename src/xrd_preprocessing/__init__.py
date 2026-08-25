@@ -120,10 +120,12 @@ from .gfrm import (
 from .snr import SNRTransformer, calculate_snr
 from .snapshots import RadialProfileSnapshot
 from .uncertainty import (
+    DetectorCenteredPoissonDraws,
     DetectorPoissonDraws,
     IntegratedGaussianDraws,
     NuisanceDraws,
     NuisanceSamplingHooks,
+    sample_detector_centered_poisson,
     sample_detector_poisson,
     sample_integrated_gaussian,
     sample_nuisance_effects,
@@ -131,6 +133,7 @@ from .uncertainty import (
 
 __all__ = [
     "AzimuthalIntegration",
+    "DetectorCenteredPoissonDraws",
     "DetectorPoissonDraws",
     "AGBH_D_SPACING_NM",
     "AG_KBETA_TO_KALPHA_Q_RATIO",
@@ -226,6 +229,7 @@ __all__ = [
     "read_gfrm_with_fabio",
     "save_preprocessing_artifact",
     "save_gfrm_as_npy",
+    "sample_detector_centered_poisson",
     "sample_detector_poisson",
     "sample_integrated_gaussian",
     "sample_nuisance_effects",

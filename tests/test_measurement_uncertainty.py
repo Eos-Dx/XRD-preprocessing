@@ -3,6 +3,7 @@ import pytest
 
 from xrd_preprocessing import (
     NuisanceSamplingHooks,
+    sample_detector_centered_poisson,
     sample_detector_poisson,
     sample_integrated_gaussian,
 )
@@ -37,6 +38,28 @@ def test_detector_poisson_is_seeded_nonnegative_and_shape_preserving():
 def test_detector_poisson_rejects_negative_expected_counts():
     with pytest.raises(ValueError, match="nonnegative"):
         sample_detector_poisson(np.asarray([[1.0, -0.1]]), 2, random_state=1)
+
+
+def test_centered_poisson_accepts_negative_baseline_corrected_values():
+    observed = np.asarray([[-2.0, 0.0, 4.5]])
+
+    first = sample_detector_centered_poisson(observed, 10, random_state=9)
+    second = sample_detector_centered_poisson(observed, 10, random_state=9)
+
+    assert first.values.shape == (10, 1, 3)
+    assert np.array_equal(first.values, second.values)
+    assert np.all(first.values[:, 0, 0] == -2.0)
+    assert np.all(first.values[:, 0, 1] == 0.0)
+    assert np.array_equal(first.variance_proxy, np.asarray([[0.0, 0.0, 4.5]]))
+    assert first.approximation == "centered_poisson_on_positive_component"
+
+
+def test_centered_poisson_preserves_observed_expectation():
+    observed = np.asarray([[1.0, 10.0, 100.0]])
+
+    result = sample_detector_centered_poisson(observed, 50_000, random_state=3)
+
+    assert np.mean(result.values, axis=0) == pytest.approx(observed, abs=0.06)
 
 
 def test_nuisance_hooks_keep_session_and_measurement_scopes_distinct():

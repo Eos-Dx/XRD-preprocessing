@@ -95,6 +95,16 @@ class DetectorPoissonDraws:
 
 
 @dataclass(frozen=True)
+class DetectorCenteredPoissonDraws:
+    """Centered Poisson perturbations of baseline-corrected detector values."""
+
+    values: np.ndarray
+    nuisance: NuisanceDraws
+    variance_proxy: np.ndarray
+    approximation: str = "centered_poisson_on_positive_component"
+
+
+@dataclass(frozen=True)
 class IntegratedGaussianDraws:
     """Approximate Gaussian draws from an integrated profile or polar cake."""
 
@@ -235,6 +245,54 @@ def sample_detector_poisson(
         random_state=rng,
     )
     return DetectorPoissonDraws(counts=counts, nuisance=nuisance)
+
+
+def sample_detector_centered_poisson(
+    observed_values: np.ndarray,
+    n_draws: int,
+    *,
+    measurement_axis: int | None = None,
+    measurement_session_ids: Sequence[str] | None = None,
+    nuisance_hooks: NuisanceSamplingHooks | None = None,
+    random_state: RandomState = None,
+) -> DetectorCenteredPoissonDraws:
+    """Perturb finite baseline-corrected detector estimates around themselves.
+
+    The input may contain negative baseline-subtracted values and is therefore
+    not treated as direct Poisson counts. For each pixel ``x`` the approximation
+    uses ``lambda = max(x, 0)`` and returns
+    ``x + Poisson(lambda) - lambda``. The empirical input remains the expected
+    value, while only its nonnegative photon component supplies Poisson
+    variance. Baseline, gain, and readout uncertainty are not estimated here.
+    """
+    observed = np.asarray(observed_values, dtype=float)
+    if observed.ndim < 2:
+        raise ValueError(
+            "observed_values must contain at least one 2D detector frame."
+        )
+    if not np.isfinite(observed).all():
+        raise ValueError("observed_values must be finite.")
+    n_draws = _positive_draw_count(n_draws)
+    n_measurements = _measurement_count(observed, measurement_axis)
+    variance_proxy = np.clip(observed, 0.0, None)
+    rng = _generator(random_state)
+    perturbation = rng.poisson(
+        variance_proxy,
+        size=(n_draws, *observed.shape),
+    ) - variance_proxy
+    values = observed[np.newaxis, ...] + perturbation
+    nuisance = sample_nuisance_effects(
+        n_draws,
+        n_measurements,
+        measurement_session_ids=measurement_session_ids,
+        hooks=nuisance_hooks,
+        random_state=rng,
+    )
+    return DetectorCenteredPoissonDraws(
+        values=values,
+        nuisance=nuisance,
+        variance_proxy=variance_proxy,
+    )
 
 
 def sample_integrated_gaussian(
