@@ -138,6 +138,37 @@ def test_legacy_2d_tuple_and_1d_public_behavior_remain_compatible():
     assert radial_distance == 0.1
 
 
+def test_azimuthal_integration_transform_retains_polar_cake_uncertainty():
+    df = pd.DataFrame(
+        {
+            "measurement_data": [fake_image()],
+            "ponifile": [fake_poni()],
+            "interpolation_q_range": [None],
+            "azimuthal_range": [None],
+            "sample_thickness_mm": [11.0],
+        }
+    )
+
+    out = AzimuthalIntegration(
+        npt=8,
+        npt_azimuthal=6,
+        mode="2D",
+        output_column="polar_cake_data",
+        q_range_column="polar_cake_q",
+        sigma_column="polar_cake_sigma",
+        calibration_mode="poni",
+        error_model="poisson",
+        thickness_reference_mm=11.0,
+    ).fit_transform(df)
+
+    assert out["polar_cake_q"].iloc[0].shape == (8,)
+    assert out["azimuthal_positions"].iloc[0].shape == (6,)
+    assert out["polar_cake_data"].iloc[0].shape == (6, 8)
+    assert out["polar_cake_sigma"].iloc[0].shape == (6, 8)
+    assert out["polar_cake_sum_variance"].iloc[0].shape == (6, 8)
+    assert out["polar_cake_count"].iloc[0].shape == (6, 8)
+
+
 def test_azimuthal_integration_transform_fake_poni_image():
     df = pd.DataFrame(
         {

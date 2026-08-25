@@ -576,6 +576,9 @@ class AzimuthalIntegration(TransformerMixin, BaseEstimator):
     output_column: str = "radial_profile_data"
     q_range_column: str = "q_range"
     sigma_column: str = "radial_profile_sigma"
+    azimuth_column: str = "azimuthal_positions"
+    sum_variance_column: str = "polar_cake_sum_variance"
+    count_column: str = "polar_cake_count"
     npt: int = 100
     npt_azimuthal: int = 360
     mode: str = "1D"
@@ -637,7 +640,10 @@ class AzimuthalIntegration(TransformerMixin, BaseEstimator):
         if self.mode == "1D":
             out[self.sigma_column] = [item.sigma for item in results]
         else:
-            out["azimuthal_positions"] = [item.azimuth for item in results]
+            out[self.azimuth_column] = [item.azimuth for item in results]
+            out[self.sigma_column] = [item.sigma for item in results]
+            out[self.sum_variance_column] = [item.sum_variance for item in results]
+            out[self.count_column] = [item.count for item in results]
         out["calculated_distance"] = [item.distance_m for item in results]
         metadata = [item.metadata for item in results]
         for key in metadata[0] if metadata else []:

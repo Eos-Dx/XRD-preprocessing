@@ -199,6 +199,38 @@ AzimuthalIntegration(mode="2D", npt_azimuthal=360)
 
 `npt_azimuthal` controls angular bins.
 
+For a persisted polar-cake dataset, use explicit column names and retain the
+pyFAI uncertainty arrays:
+
+```python
+cake_integrator = AzimuthalIntegration(
+    mode="2D",
+    npt=256,
+    npt_azimuthal=36,
+    output_column="polar_cake_data",
+    q_range_column="polar_cake_q",
+    azimuth_column="polar_cake_azimuth",
+    sigma_column="polar_cake_sigma",
+    sum_variance_column="polar_cake_sum_variance",
+    count_column="polar_cake_count",
+    error_model="poisson",
+)
+```
+
+The output matrix shape is `(npt_azimuthal, npt)`. Detector dimensions do not
+need to be divisible by either bin count. pyFAI maps detector pixels into fixed
+physical `(q, chi)` bins.
+
+For direct use without a DataFrame transformer,
+`perform_polar_cake_integration()` returns a structured `PolarCakeResult` with
+intensity, q and azimuth axes, sigma, summed variance, contributing-pixel count,
+distance, error model, and integration metadata.
+
+`sigma` and `sum_variance` describe pyFAI integration uncertainty. They do not
+include unmeasured PONI, thickness, positioning, or model-training uncertainty.
+Use the measurement-uncertainty helpers only in an explicitly versioned
+experiment; product defaults remain 1D.
+
 ## Thickness Correction
 
 Thickness correction is applied when the product pipeline configures it.
