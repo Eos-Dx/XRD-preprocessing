@@ -36,6 +36,13 @@ from .config import (
     preprocessing_config_path,
     validate_preprocessing_config,
 )
+from .denoising import (
+    SmoothedPCADenoiser,
+    SmoothedPCAProfileTransformer,
+    SparsePCADenoiser,
+    SparsePCAProfileTransformer,
+    second_difference_operator,
+)
 from .filters import (
     ColumnValueFilter,
     GroupValueFilter,
@@ -165,9 +172,14 @@ __all__ = [
     "SNRFilter",
     "SNRTransformer",
     "SimpleRadialProfileTransformer",
+    "SmoothedPCADenoiser",
+    "SmoothedPCAProfileTransformer",
+    "SparsePCADenoiser",
+    "SparsePCAProfileTransformer",
     "SpecimenValidityFilter",
     "agbh_filter_statistics",
     "snr_filter_statistics",
+    "second_difference_operator",
     "agbh_alpha_peaks",
     "agbh_kbeta_windows",
     "available_preprocessing_configs",

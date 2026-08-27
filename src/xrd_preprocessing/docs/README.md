@@ -14,6 +14,7 @@ Start here:
 08_patient_specimen_validity.md              post-SNR patient/specimen validity rules
 09_q_range_normalization.md                  q-range normalization
 10_radial_profile_value_filter.md            optional product signal gate
+11_principal_component_denoising.md          experimental smoothed/sparse PCA
 90_gfrm_converter.md                         Bruker GFRM decode and EOS photon conversion
 91_container_raw_gfrm_requirement.md         RAW GFRM requirement for H5 producers
 92_agbh_monochromaticity.md                  AgBH monochromaticity QC

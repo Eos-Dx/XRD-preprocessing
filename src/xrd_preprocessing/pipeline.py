@@ -39,6 +39,8 @@ from .transformers import (
     ProductStatusGroupFilter,
     RequiredColumnsTransformer,
     SimpleRadialProfileTransformer,
+    SmoothedPCAProfileTransformer,
+    SparsePCAProfileTransformer,
 )
 
 
@@ -68,6 +70,8 @@ TRANSFORMER_REGISTRY = {
     "RadialProfileValueFilter": RadialProfileValueFilter,
     "RequiredColumnsTransformer": RequiredColumnsTransformer,
     "SimpleRadialProfileTransformer": SimpleRadialProfileTransformer,
+    "SmoothedPCAProfileTransformer": SmoothedPCAProfileTransformer,
+    "SparsePCAProfileTransformer": SparsePCAProfileTransformer,
     "SNRFilter": SNRFilter,
     "SNRTransformer": SNRTransformer,
     "SpecimenValidityFilter": SpecimenValidityFilter,

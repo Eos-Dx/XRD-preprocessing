@@ -17,6 +17,10 @@ from .metadata import (
     RequiredColumnsTransformer,
 )
 from .profiles import SimpleRadialProfileTransformer
+from ..denoising import (
+    SmoothedPCAProfileTransformer,
+    SparsePCAProfileTransformer,
+)
 
 __all__ = [
     "ConstantQRangeTransformer",
@@ -33,4 +37,6 @@ __all__ = [
     "ProductStatusGroupFilter",
     "RequiredColumnsTransformer",
     "SimpleRadialProfileTransformer",
+    "SmoothedPCAProfileTransformer",
+    "SparsePCAProfileTransformer",
 ]

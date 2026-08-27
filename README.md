@@ -14,6 +14,7 @@ Core scope:
   paired-group filters, q-range metadata, and final column selection
 - reusable preprocessing YAML template/contract, loader API, and YAML pipeline
   builder
+- experimental smoothed-PCA and sparse-PCA profile denoisers
 
 Standard product preprocessing order:
 
@@ -32,6 +33,39 @@ H5 container
 -> QRangeValueNormalizer(q_min=6.7, q_max=7.1, statistic="median")
 -> RadialProfileValueFilter(optional product signal gate)
 ```
+
+Experimental PCA denoising:
+
+```python
+from xrd_preprocessing import (
+    SmoothedPCAProfileTransformer,
+    SparsePCAProfileTransformer,
+)
+
+# Fit on training profiles only. Outputs are new columns; source profiles and
+# the canonical product preprocessing route remain unchanged.
+smoothed = SmoothedPCAProfileTransformer(
+    n_components=3,
+    smoothing=20.0,
+).fit(train_df)
+train_smoothed = smoothed.transform(train_df)
+test_smoothed = smoothed.transform(test_df)
+
+sparse = SparsePCAProfileTransformer(
+    n_components=3,
+    alpha=1.0,
+).fit(train_df)
+train_sparse = sparse.transform(train_df)
+test_sparse = sparse.transform(test_df)
+```
+
+Smoothed PCA implements the roughness-penalized generalized eigenproblem from
+Chen et al., Analytical Chemistry 2005, 77, 6563-6570. Sparse PCA uses an L1
+component penalty and is a separate comparator. Both methods require identical,
+aligned q grids between fitting and transformation. Neither method is enabled
+in the canonical product pipeline by default. Recompute downstream metrics and
+validate peak preservation, artifacts, patient/specimen leakage, and Aramis
+false negatives before any controlled pipeline change.
 
 Product preprocessing requires container v0.3 with original RAW GFRM artifacts.
 `measurement_data` is produced from `gfrm_to_photons`; stored NumPy arrays are
@@ -221,6 +255,7 @@ src/xrd_preprocessing/docs/07_snr.md
 src/xrd_preprocessing/docs/08_patient_specimen_validity.md
 src/xrd_preprocessing/docs/09_q_range_normalization.md
 src/xrd_preprocessing/docs/10_radial_profile_value_filter.md
+src/xrd_preprocessing/docs/11_principal_component_denoising.md
 src/xrd_preprocessing/docs/90_gfrm_converter.md
 src/xrd_preprocessing/docs/91_container_raw_gfrm_requirement.md
 src/xrd_preprocessing/docs/92_agbh_monochromaticity.md
