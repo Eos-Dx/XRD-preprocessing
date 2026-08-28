@@ -296,6 +296,89 @@ def _session_sample_set_summary(session: h5py.Group) -> dict[str, Any]:
     }
 
 
+def _archive_calibrant_thickness_fields(
+    archive_group: h5py.Group,
+    archive_group_attrs: dict[str, Any],
+) -> dict[str, Any]:
+    """Resolve missing AgBH thickness from the linked calibration session."""
+    if _positive_float(archive_group_attrs.get(CALIBRANT_THICKNESS_COLUMN)) is not None:
+        return {}
+
+    calibration_uid = archive_group_attrs.get("calibration_session_uid")
+    candidates: list[float] = []
+    for session in archive_group.values():
+        if not isinstance(session, h5py.Group):
+            continue
+        category = str(_decode(session.attrs.get("category", ""))).upper()
+        session_uid = _decode(session.attrs.get("session_uid"))
+        if category != "CALIBRATION" and (
+            calibration_uid is None or str(session_uid) != str(calibration_uid)
+        ):
+            continue
+        sets = session.get("sets")
+        if not isinstance(sets, h5py.Group):
+            continue
+        for set_name, set_group in sets.items():
+            if not isinstance(set_group, h5py.Group):
+                continue
+            measurement_name = str(
+                _decode(set_group.attrs.get("measurement_type_name", ""))
+            )
+            is_agbh = "silver behenate" in measurement_name.lower() or (
+                "silver_behenate" in set_name.lower()
+            )
+            if not is_agbh:
+                continue
+            acquisition = set_group.get("acquisition")
+            if not isinstance(acquisition, h5py.Group):
+                continue
+            thickness = _positive_float(
+                _scalar_fields(acquisition).get("sample_thickness")
+            )
+            if thickness is not None:
+                candidates.append(thickness)
+
+    unique = sorted({round(value, 9) for value in candidates})
+    if len(unique) != 1:
+        return {}
+    return {
+        CALIBRANT_THICKNESS_COLUMN: float(unique[0]),
+        "calibrant_thickness_source": (
+            "calibration_session.silver_behenate.acquisition.sample_thickness"
+        ),
+        "calibrant_thickness_rule": "linked_calibration_session_agbh",
+    }
+
+
+def _implicit_sample_positions(session: h5py.Group) -> dict[str, str]:
+    """Map three ordered Sample Main sets to P1-P3 when position is absent."""
+    sets = session.get("sets")
+    if not isinstance(sets, h5py.Group):
+        return {}
+    sample_sets: list[tuple[str, h5py.Group]] = []
+    for set_name in sorted(sets):
+        set_group = sets[set_name]
+        if not isinstance(set_group, h5py.Group):
+            continue
+        if _set_category(set_group) != "SAMPLE":
+            continue
+        sample_sets.append((set_name, set_group))
+    if len(sample_sets) != 3:
+        return {}
+    if any(str(group.attrs.get("position", "")).strip() for _, group in sample_sets):
+        return {}
+    if any(
+        str(_decode(group.attrs.get("measurement_type_name", ""))).strip().lower()
+        != "sample main"
+        for _, group in sample_sets
+    ):
+        return {}
+    return {
+        set_name: f"P{index}"
+        for index, (set_name, _) in enumerate(sample_sets, start=1)
+    }
+
+
 def _session_metadata_row(
     *,
     file_path: Path,
@@ -409,6 +492,12 @@ def _list_h5_sessions_cached(
                 if not isinstance(archive_group, h5py.Group):
                     continue
                 archive_group_attrs = _attrs(archive_group)
+                archive_group_attrs.update(
+                    _archive_calibrant_thickness_fields(
+                        archive_group,
+                        archive_group_attrs,
+                    )
+                )
                 for session_name in sorted(archive_group):
                     session = archive_group[session_name]
                     if not isinstance(session, h5py.Group):
@@ -564,6 +653,7 @@ def list_h5_measurement_sets(
                 continue
 
             session_meta = session_row.to_dict()
+            implicit_positions = _implicit_sample_positions(session)
             for set_name in sorted(sets):
                 set_group = sets[set_name]
                 if not isinstance(set_group, h5py.Group):
@@ -581,6 +671,9 @@ def list_h5_measurement_sets(
                     "measurement_type_category": category,
                     **_attrs(set_group),
                 }
+                if set_name in implicit_positions and not row.get("position"):
+                    row["position"] = implicit_positions[set_name]
+                    row["position_source"] = "ordered_three_sample_main_sets"
                 acquisition = set_group.get("acquisition")
                 if isinstance(acquisition, h5py.Group):
                     row.update(_scalar_fields(acquisition))
@@ -1173,6 +1266,7 @@ class H5ContainerReader:
         if not isinstance(sets, h5py.Group):
             return
         detector_catalog = _session_detector_catalog(session)
+        implicit_positions = _implicit_sample_positions(session)
         for set_name in sorted(sets):
             set_group = sets[set_name]
             if not isinstance(set_group, h5py.Group):
@@ -1190,6 +1284,7 @@ class H5ContainerReader:
                 set_name=set_name,
                 set_group=set_group,
                 category=category,
+                implicit_position=implicit_positions.get(set_name),
             )
             if not _row_matches_filters(row, self.measurement_filters):
                 continue
@@ -1222,6 +1317,7 @@ class H5ContainerReader:
         set_name: str,
         set_group: h5py.Group,
         category: str,
+        implicit_position: str | None,
     ) -> dict[str, Any]:
         row = {
             **session_meta,
@@ -1233,6 +1329,12 @@ class H5ContainerReader:
             "measurement_type_category": category,
             **_attrs(set_group),
         }
+        if implicit_position is not None and not row.get("position"):
+            row["position"] = implicit_position
+            row["position_source"] = "ordered_three_sample_main_sets"
+        if not row.get("position"):
+            row["position"] = "UNSPECIFIED"
+            row["position_source"] = "missing"
         acquisition = set_group.get("acquisition")
         if isinstance(acquisition, h5py.Group):
             row.update(_scalar_fields(acquisition))

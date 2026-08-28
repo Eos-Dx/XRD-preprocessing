@@ -200,7 +200,8 @@ calibrant/reference thickness:
 calibrant/reference thickness can differ between calibration sessions
 this value should be stored in the H5 container metadata
 preferred standardized column: calibrant_thickness_mm
-if it is absent from H5, add it before product preprocessing
+if the archive-group field is absent, use the linked calibration session
+Silver Behenate acquisition sample_thickness
 product-specific AGBH/HBH reliability policy lives outside xrd_preprocessing
 ```
 
@@ -215,7 +216,16 @@ apply product-specific safety ranges before azimuthal integration
 In combined archive containers grouped by calibration, `calibrant_thickness_mm` may
 be stored on the archive/calibration group. `xrd_preprocessing` promotes this
 attribute to a first-class `calibrant_thickness_mm` DataFrame column while preserving
-the original `archive_group_calibrant_thickness_mm` audit column.
+the original `archive_group_calibrant_thickness_mm` audit column. If the promoted
+attribute is absent, the reader derives the same field only from one unambiguous
+`Silver Behenate` set in the linked calibration session and records
+`calibrant_thickness_source` and `calibrant_thickness_rule`.
+
+Some EOSCAN archives store exactly three ordered `Sample Main` sets without an
+explicit position field. For this schema only, the reader maps acquisition order to
+`P1`, `P2`, and `P3` and records
+`position_source=ordered_three_sample_main_sets`. Other missing-position layouts are
+marked `UNSPECIFIED` and remain available for explicit product filtering.
 
 K-beta/protocol metadata boundary:
 
