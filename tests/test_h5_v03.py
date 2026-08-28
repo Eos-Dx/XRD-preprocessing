@@ -245,6 +245,7 @@ def test_h5_to_df_reads_combined_archive_sessions(tmp_path):
     assert row["archive_group"] == "calib_test"
     assert row["archive_session_name"] == "sample_01_PAT001"
     assert row["calibration_session_uid"] == "calib-uid"
+    assert row["linked_agbh_session_uid"] == "calib-uid"
     assert row["calibrant_thickness_mm"] == 10.0
     assert row["archive_group_calibrant_thickness_mm"] == 10.0
     assert row["calibrant_thickness_source"] == "test"

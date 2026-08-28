@@ -451,6 +451,9 @@ def _session_metadata_row(
             row["calibration_session_uid"] = archive_group_attrs.get(
                 "calibration_session_uid"
             )
+            row["linked_agbh_session_uid"] = archive_group_attrs.get(
+                "calibration_session_uid"
+            )
             for key, value in archive_group_attrs.items():
                 row[f"archive_group_{key}"] = value
                 if key in PROMOTED_ARCHIVE_GROUP_FIELDS:
