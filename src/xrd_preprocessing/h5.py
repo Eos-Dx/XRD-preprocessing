@@ -16,6 +16,13 @@ import pandas as pd
 from .azimuthal import estimate_poni_q_range_nm_inv
 from .filter_ops import build_filter_mask
 from .gfrm import gfrm_to_photons
+from .h5_schema import (
+    H5_SCHEMA_PROFILE_AUTO,
+    H5_SCHEMA_PROFILE_EOSCAN_V03,
+    H5_SCHEMA_PROFILE_LEGACY_V03,
+    detect_h5_session_profile,
+    normalize_h5_schema_profile,
+)
 
 
 PROMOTED_ARCHIVE_GROUP_FIELDS = (
@@ -350,8 +357,15 @@ def _archive_calibrant_thickness_fields(
     }
 
 
-def _implicit_sample_positions(session: h5py.Group) -> dict[str, str]:
+def _implicit_sample_positions(
+    session: h5py.Group,
+    *,
+    schema_profile: str | None = None,
+) -> dict[str, str]:
     """Map three ordered Sample Main sets to P1-P3 when position is absent."""
+    profile = schema_profile or detect_h5_session_profile(session)
+    if profile != H5_SCHEMA_PROFILE_EOSCAN_V03:
+        return {}
     sets = session.get("sets")
     if not isinstance(sets, h5py.Group):
         return {}
@@ -388,11 +402,13 @@ def _session_metadata_row(
     archive_group_attrs: dict[str, Any] | None = None,
     archive_session_name: str | None = None,
 ) -> dict[str, Any]:
+    schema_profile = detect_h5_session_profile(session)
     row = {
         "source_file": str(file_path),
         "schema_version": container_attrs.get("schema_version"),
         "container_format": container_attrs.get("format"),
         "session_path": session.name,
+        "h5_schema_profile": schema_profile,
     }
     row.update(_attrs(session))
     row.setdefault("format", row["container_format"])
@@ -653,7 +669,10 @@ def list_h5_measurement_sets(
                 continue
 
             session_meta = session_row.to_dict()
-            implicit_positions = _implicit_sample_positions(session)
+            implicit_positions = _implicit_sample_positions(
+                session,
+                schema_profile=session_meta.get("h5_schema_profile"),
+            )
             for set_name in sorted(sets):
                 set_group = sets[set_name]
                 if not isinstance(set_group, h5py.Group):
@@ -1128,7 +1147,7 @@ def _session_row_base(
 
 
 class H5ContainerReader:
-    """Read v0.3 H5 session containers into DataFrames."""
+    """Read normalized rows from legacy, native, or mixed v0.3 containers."""
 
     def __init__(
         self,
@@ -1146,6 +1165,7 @@ class H5ContainerReader:
         session_started_at_min: str | pd.Timestamp | None = None,
         set_category: str | list[str] | tuple[str, ...] | set[str] | None = None,
         measurement_filters: Sequence[H5SessionFilter | dict[str, Any]] | None = None,
+        schema_profile: str = H5_SCHEMA_PROFILE_AUTO,
     ) -> None:
         self.path = Path(path)
         self.data_preference = data_preference
@@ -1160,24 +1180,52 @@ class H5ContainerReader:
         self.session_started_at_min = session_started_at_min
         self.set_category = set_category
         self.measurement_filters = measurement_filters
+        self.schema_profile = normalize_h5_schema_profile(schema_profile)
 
     def read_to_session_df(self) -> pd.DataFrame:
         """Return filtered session metadata without loading detector frames."""
         if self.h5_session_df is None:
-            return filter_h5_sessions(
+            session_df = filter_h5_sessions(
                 self.path,
                 self.h5_filters,
                 session_category=self.session_category,
                 session_started_at_min=self.session_started_at_min,
                 max_sessions=self.max_sessions,
             )
-        return filter_h5_session_df(
-            self.h5_session_df,
-            self.h5_filters,
-            session_category=self.session_category,
-            session_started_at_min=self.session_started_at_min,
-            max_sessions=self.max_sessions,
-        )
+        else:
+            session_df = filter_h5_session_df(
+                self.h5_session_df,
+                self.h5_filters,
+                session_category=self.session_category,
+                session_started_at_min=self.session_started_at_min,
+                max_sessions=self.max_sessions,
+            )
+        if "h5_schema_profile" not in session_df.columns and not session_df.empty:
+            if "session_path" not in session_df.columns:
+                raise ValueError(
+                    "H5 session manifest requires session_path to resolve its schema profile."
+                )
+            profile_by_path = list_h5_sessions(self.path).set_index("session_path")[
+                "h5_schema_profile"
+            ]
+            session_df = session_df.copy()
+            session_df["h5_schema_profile"] = session_df["session_path"].map(
+                profile_by_path
+            )
+            if session_df["h5_schema_profile"].isna().any():
+                raise ValueError(
+                    "H5 session manifest contains paths absent from the source container."
+                )
+        if self.schema_profile == H5_SCHEMA_PROFILE_AUTO or session_df.empty:
+            return session_df
+        found = set(session_df["h5_schema_profile"].astype(str))
+        if found != {self.schema_profile}:
+            raise ValueError(
+                "H5 schema profile mismatch: "
+                f"reader={self.schema_profile!r}, sessions={sorted(found)!r}. "
+                "Use H5ContainerReader(schema_profile='auto') for mixed archives."
+            )
+        return session_df
 
     def read_to_serssion_df(self) -> pd.DataFrame:
         """Backward-compatible alias for a common misspelling."""
@@ -1266,7 +1314,10 @@ class H5ContainerReader:
         if not isinstance(sets, h5py.Group):
             return
         detector_catalog = _session_detector_catalog(session)
-        implicit_positions = _implicit_sample_positions(session)
+        implicit_positions = _implicit_sample_positions(
+            session,
+            schema_profile=session_meta.get("h5_schema_profile"),
+        )
         for set_name in sorted(sets):
             set_group = sets[set_name]
             if not isinstance(set_group, h5py.Group):
@@ -1607,6 +1658,32 @@ def _rows_from_container_reader(
     return calibration_rows, measurement_rows
 
 
+class LegacyV03H5ContainerReader(H5ContainerReader):
+    """Open only legacy v0.3 sessions with explicit product metadata."""
+
+    def __init__(self, path: str | Path, **kwargs: Any) -> None:
+        if "schema_profile" in kwargs:
+            raise TypeError("LegacyV03H5ContainerReader fixes schema_profile.")
+        super().__init__(
+            path,
+            schema_profile=H5_SCHEMA_PROFILE_LEGACY_V03,
+            **kwargs,
+        )
+
+
+class EoscanV03H5ContainerReader(H5ContainerReader):
+    """Open only native EOSCAN v0.3 sessions."""
+
+    def __init__(self, path: str | Path, **kwargs: Any) -> None:
+        if "schema_profile" in kwargs:
+            raise TypeError("EoscanV03H5ContainerReader fixes schema_profile.")
+        super().__init__(
+            path,
+            schema_profile=H5_SCHEMA_PROFILE_EOSCAN_V03,
+            **kwargs,
+        )
+
+
 def h5_to_df(
     file_path: str | Path,
     *,
@@ -1622,14 +1699,14 @@ def h5_to_df(
     session_started_at_min: str | pd.Timestamp | None = None,
     set_category: str | list[str] | tuple[str, ...] | set[str] | None = None,
     measurement_filters: Sequence[H5SessionFilter | dict[str, Any]] | None = None,
+    schema_profile: str = H5_SCHEMA_PROFILE_AUTO,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Read Eos-Dx container v0.3 into xrd-analysis-style dataframes.
+    """Read legacy, native EOSCAN, or mixed v0.3 H5 into normalized DataFrames.
 
     Returns ``(calibration_df, measurement_df)``.
-    Standalone ``xrd-session`` files are opened through the ``eosdx-container``
-    reader. Combined ``xrd-session-archive`` files are read by copying each
-    grafted session to a temporary standalone container and using the same
-    reader. Rows are one row per session set.
+    Standalone ``xrd-session`` and combined ``xrd-session-archive`` files are
+    opened directly. Rows are one row per session set. ``schema_profile='auto'``
+    routes each session in a mixed archive through its detected metadata profile.
 
     ``data_preference="gfrm"`` decodes an external ``.gfrm`` path with FabIO.
     ``data_preference="raw"`` uses the container's embedded ``raw/data`` matrix,
@@ -1654,4 +1731,5 @@ def h5_to_df(
         session_started_at_min=session_started_at_min,
         set_category=set_category,
         measurement_filters=measurement_filters,
+        schema_profile=schema_profile,
     ).read()

@@ -3,6 +3,63 @@
 `H5ContainerReader` reads selected Eos-Dx container v0.3 sessions into
 DataFrames. `h5_to_df` is a compatibility wrapper around this reader.
 
+## v0.3 Metadata Profiles
+
+The historical and current Human-1 containers both declare
+`schema_version=0.3`. The version number did not change, but two metadata
+profiles exist:
+
+```text
+v0.3-legacy-explicit
+  producer: omniscan-backfill or equivalent legacy export
+  positions: explicit set position=P1/P2/P3
+  calibrant thickness: commonly archive-group calibrant_thickness_mm
+
+v0.3-eoscan-native
+  producer: EOSCAN
+  positions: three ordered Sample Main sets may omit position
+  calibrant thickness: linked Silver Behenate acquisition metadata
+```
+
+Session profile controls position interpretation. Calibrant thickness is
+resolved independently: explicit archive metadata has priority; otherwise one
+unambiguous linked Silver Behenate acquisition is used for either profile.
+
+The default reader detects the profile per session. This is required because a
+single combined archive can contain both profiles:
+
+```python
+from xrd_preprocessing import H5ContainerReader, inspect_h5_container_schema
+
+identity = inspect_h5_container_schema("combined_archive.h5")
+reader = H5ContainerReader("combined_archive.h5", schema_profile="auto")
+calibration_df, measurement_df = reader.read()
+```
+
+Every session and measurement row contains one normalized audit field:
+
+```text
+h5_schema_profile = v0.3-legacy-explicit
+h5_schema_profile = v0.3-eoscan-native
+```
+
+Explicit readers are available for standalone or homogeneous containers. They
+fail closed when the selected sessions use another profile:
+
+```python
+from xrd_preprocessing import (
+    EoscanV03H5ContainerReader,
+    LegacyV03H5ContainerReader,
+)
+
+legacy = LegacyV03H5ContainerReader("legacy_session.h5")
+current = EoscanV03H5ContainerReader("current_session.h5")
+```
+
+Use the auto reader for mixed archives. Both adapters produce the same
+downstream DataFrame contract; product filtering and model input do not depend
+on the source profile.
+
 Standalone `xrd-session` files and combined `xrd-session-archive` files are
 opened directly with `h5py`. Archive sessions are not copied to temporary
 standalone files.

@@ -13,6 +13,7 @@ import pandas as pd
 
 from .._compat import BaseEstimator, TransformerMixin
 from ..h5 import (
+    H5_SCHEMA_PROFILE_AUTO,
     H5SessionFilter,
     filter_h5_session_df,
     h5_to_df,
@@ -219,6 +220,7 @@ class H5ToDataFrameTransformer(TransformerMixin, BaseEstimator):
         session_category: str | Sequence[str] | set[str] | None = None,
         session_started_at_min: str | pd.Timestamp | None = None,
         set_category: str | Sequence[str] | set[str] | None = None,
+        schema_profile: str = H5_SCHEMA_PROFILE_AUTO,
         reader: Callable[..., tuple[pd.DataFrame, pd.DataFrame]] = h5_to_df,
     ) -> None:
         self.data_preference = data_preference
@@ -233,6 +235,7 @@ class H5ToDataFrameTransformer(TransformerMixin, BaseEstimator):
         self.session_category = session_category
         self.session_started_at_min = session_started_at_min
         self.set_category = set_category
+        self.schema_profile = schema_profile
         self.reader = reader
         self.calibration_df_: pd.DataFrame | None = None
         self.stats_: dict[str, Any] | None = None
@@ -266,6 +269,7 @@ class H5ToDataFrameTransformer(TransformerMixin, BaseEstimator):
             session_category=self.session_category,
             session_started_at_min=self.session_started_at_min,
             set_category=self.set_category,
+            schema_profile=self.schema_profile,
         )
         self.calibration_df_ = calibration_df
         self.stats_ = {
