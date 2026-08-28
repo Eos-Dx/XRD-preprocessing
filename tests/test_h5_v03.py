@@ -18,6 +18,7 @@ from xrd_preprocessing import (  # noqa: E402
     filter_h5_session_df,
     filter_h5_sessions,
     h5_to_df,
+    list_h5_measurement_sets,
     list_h5_measurement_stage_sets,
     list_h5_sessions,
 )
@@ -251,6 +252,65 @@ def test_h5_to_df_reads_combined_archive_sessions(tmp_path):
     assert row["patientId"] == "PAT001"
     assert row["specimenId"] == "PAT001-S01"
     np.testing.assert_array_equal(row["measurement_data"], raw)
+
+
+def test_list_h5_sessions_derives_calibrant_thickness_from_calibration_set(
+    tmp_path,
+):
+    archive_path = tmp_path / "combined_archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+        group = h5.create_group("calib_test")
+        group.attrs["calibration_session_uid"] = "calib-uid"
+
+        calibration = group.create_group("calibration")
+        calibration.attrs["category"] = "CALIBRATION"
+        calibration.attrs["session_uid"] = "calib-uid"
+        agbh = calibration.create_group("sets/set_003_silver_behenate")
+        agbh.attrs["measurement_type_name"] = "Silver Behenate"
+        agbh.create_group("acquisition").create_dataset(
+            "sample_thickness", data=9.93
+        )
+
+        sample = group.create_group("sample_01_PAT001")
+        sample.attrs["category"] = "SAMPLE"
+        sample.attrs["session_uid"] = "sample-uid"
+
+    rows = list_h5_sessions(archive_path)
+    sample_row = rows.loc[rows["session_uid"].eq("sample-uid")].iloc[0]
+
+    assert sample_row["calibrant_thickness_mm"] == pytest.approx(9.93)
+    assert sample_row["archive_group_calibrant_thickness_mm"] == pytest.approx(9.93)
+    assert sample_row["calibrant_thickness_source"] == (
+        "calibration_session.silver_behenate.acquisition.sample_thickness"
+    )
+    assert sample_row["calibrant_thickness_rule"] == (
+        "linked_calibration_session_agbh"
+    )
+
+
+def test_list_h5_measurement_sets_derives_three_ordered_positions(tmp_path):
+    archive_path = tmp_path / "combined_archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+        group = h5.create_group("calib_test")
+        sample = group.create_group("sample_01_PAT001")
+        sample.attrs["category"] = "SAMPLE"
+        sample.attrs["session_uid"] = "sample-uid"
+        sets = sample.create_group("sets")
+        for index in range(1, 4):
+            set_group = sets.create_group(f"set_{index:03d}_sample_main")
+            set_group.attrs["measurement_type_category"] = "SAMPLE"
+            set_group.attrs["measurement_type_name"] = "Sample Main"
+            acquisition = set_group.create_group("acquisition")
+            acquisition.create_dataset("sample_thickness", data=40.0 + index)
+
+    rows = list_h5_measurement_sets(archive_path, session_category="SAMPLE")
+
+    assert rows["position"].tolist() == ["P1", "P2", "P3"]
+    assert set(rows["position_source"]) == {"ordered_three_sample_main_sets"}
 
 
 def test_h5_container_reader_reads_archive_without_temp_copy(
