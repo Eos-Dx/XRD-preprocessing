@@ -25,6 +25,16 @@ Session profile controls position interpretation. Calibrant thickness is
 resolved independently: explicit archive metadata has priority; otherwise one
 unambiguous linked Silver Behenate acquisition is used for either profile.
 
+For archives grouped by calibration, the normalized product linkage is:
+
+```text
+archive calibration_session_uid -> linked_agbh_session_uid
+```
+
+The source `calibration_session_uid` is retained for audit. Product K-beta
+exclusions should use `linked_agbh_session_uid`; date fallback remains only for
+containers where no calibration linkage exists.
+
 The default reader detects the profile per session. This is required because a
 single combined archive can contain both profiles:
 
