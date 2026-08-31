@@ -132,6 +132,8 @@ measurement_df = reader.fit_transform(manifest)
 
 `H5ToDataFrameTransformer` passes the selected manifest `session_df` to
 `h5_to_df`, so detector arrays are loaded only for selected H5 sessions.
+The selected manifest is fail-closed: its paths must be unique groups present
+in the same H5 source, and selected/resolved session counts must match.
 
 Supported container identity:
 

@@ -9,7 +9,7 @@ can be applied from session attrs:
 combined_archive.h5
 -> H5PoniGeometryCalculatorTransformer reads H5 attrs and PONI metadata only
 -> H5SessionFilter selects session groups
--> h5_to_df copies/opens selected sessions only
+-> h5_to_df opens selected sessions directly in the source H5
 -> measurement_data arrays are loaded
 -> calibration_df, measurement_df are created
 ```
@@ -102,6 +102,12 @@ all_session_df
 session_df
 h5_filters
 ```
+
+When a selected `session_df` is supplied to the reader, it is validated
+fail-closed before detector data are loaded. Every `session_path` must be a
+unique, non-empty H5 group. When `source_file` is present, it must resolve to
+the opened H5 source. Unresolved or foreign manifest rows stop preprocessing
+instead of being silently dropped.
 
 The audit transformer adds `h5_stage_frames` for count plots and logs. It does
 not load detector arrays.

@@ -299,6 +299,99 @@ def test_h5_container_reader_reads_archive_without_temp_copy(
     np.testing.assert_array_equal(meas_df.iloc[0]["measurement_data"], raw)
 
 
+@pytest.mark.parametrize(
+    ("session_df", "message"),
+    [
+        (pd.DataFrame(), "session_path column"),
+        (pd.DataFrame({"wrong": ["/sessions/valid"]}), "session_path column"),
+        (pd.DataFrame({"session_path": [""]}), "non-empty strings"),
+        (pd.DataFrame({"session_path": [1]}), "non-empty strings"),
+        (
+            pd.DataFrame({"session_path": ["/sessions/valid", "/sessions/valid"]}),
+            "duplicate session_path",
+        ),
+        (pd.DataFrame({"session_path": ["/sessions/missing"]}), "not found"),
+        (pd.DataFrame({"session_path": ["/not_a_group"]}), "not an H5 group"),
+    ],
+)
+def test_h5_container_reader_rejects_invalid_selected_session_manifest(
+    tmp_path,
+    session_df,
+    message,
+):
+    archive_path = tmp_path / "archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+        h5.create_group("sessions/valid")
+        h5.create_dataset("not_a_group", data=np.asarray([1]))
+
+    reader = H5ContainerReader(
+        archive_path,
+        data_preference="raw",
+        h5_session_df=session_df,
+        require_clinical_ids=False,
+    )
+
+    with pytest.raises(ValueError, match=message):
+        reader.read_to_measurement_df()
+
+
+def test_h5_container_reader_rejects_manifest_from_another_archive(tmp_path):
+    archive_path = tmp_path / "archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+        h5.create_group("sessions/valid")
+    session_df = pd.DataFrame(
+        {
+            "source_file": [str(tmp_path / "different.h5")],
+            "session_path": ["/sessions/valid"],
+        }
+    )
+
+    reader = H5ContainerReader(
+        archive_path,
+        data_preference="raw",
+        h5_session_df=session_df,
+        require_clinical_ids=False,
+    )
+
+    with pytest.raises(ValueError, match="different H5 source"):
+        reader.read_to_measurement_df()
+
+
+def test_h5_container_reader_accepts_empty_selected_session_manifest(tmp_path):
+    archive_path = tmp_path / "archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+
+    reader = H5ContainerReader(
+        archive_path,
+        data_preference="raw",
+        h5_session_df=pd.DataFrame(columns=["session_path"]),
+        require_clinical_ids=False,
+    )
+
+    assert reader.read_to_measurement_df().empty
+
+
+def test_list_h5_measurement_sets_rejects_unresolved_selected_session(tmp_path):
+    from xrd_preprocessing import list_h5_measurement_sets
+
+    archive_path = tmp_path / "archive.h5"
+    with h5py.File(archive_path, "w") as h5:
+        h5.attrs["schema_version"] = "0.3"
+        h5.attrs["format"] = "xrd-session-archive"
+
+    with pytest.raises(ValueError, match="not found"):
+        list_h5_measurement_sets(
+            archive_path,
+            session_df=pd.DataFrame({"session_path": ["/missing"]}),
+        )
+
+
 def test_calibrant_thickness_h5_filters():
     filters = calibrant_thickness_h5_filters()
     assert [(item.column, item.op, item.value) for item in filters] == [

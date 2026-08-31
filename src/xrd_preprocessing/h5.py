@@ -552,13 +552,17 @@ def list_h5_measurement_sets(
     rows: list[dict[str, Any]] = []
     set_allowed = _allowed_values(set_category)
     with h5py.File(file_path, "r") as h5:
-        for _, session_row in session_df.iterrows():
-            session_path = session_row.get("session_path")
-            if not isinstance(session_path, str) or session_path not in h5:
-                continue
+        session_paths = _validated_selected_session_paths(
+            file_path,
+            h5,
+            session_df,
+        )
+        for session_path, (_, session_row) in zip(
+            session_paths,
+            session_df.iterrows(),
+            strict=True,
+        ):
             session = h5[session_path]
-            if not isinstance(session, h5py.Group):
-                continue
             sets = session.get("sets")
             if not isinstance(sets, h5py.Group):
                 continue
@@ -1034,6 +1038,65 @@ def _session_row_base(
     return row
 
 
+def _validated_selected_session_paths(
+    file_path: Path,
+    h5: h5py.File,
+    session_df: pd.DataFrame,
+) -> list[str]:
+    """Return fail-closed H5 paths from a selected-session manifest."""
+    if "session_path" not in session_df.columns:
+        raise ValueError("Selected-session manifest requires a session_path column.")
+    if session_df.empty:
+        return []
+
+    raw_paths = session_df["session_path"].tolist()
+    if any(not isinstance(path, str) or not path.strip() for path in raw_paths):
+        raise ValueError(
+            "Selected-session manifest session_path values must be non-empty strings."
+        )
+    session_paths = [path.strip() for path in raw_paths]
+    duplicate_paths = sorted(
+        path for path in set(session_paths) if session_paths.count(path) > 1
+    )
+    if duplicate_paths:
+        raise ValueError(
+            "Selected-session manifest contains duplicate session_path values: "
+            f"{duplicate_paths}"
+        )
+
+    if "source_file" in session_df.columns:
+        expected_source = file_path.expanduser().resolve()
+        source_values = session_df["source_file"].tolist()
+        invalid_sources = [
+            value
+            for value in source_values
+            if not isinstance(value, str)
+            or not value.strip()
+            or Path(value).expanduser().resolve() != expected_source
+        ]
+        if invalid_sources:
+            raise ValueError(
+                "Selected-session manifest belongs to a different H5 source: "
+                f"expected {expected_source}."
+            )
+
+    missing_paths = [path for path in session_paths if path not in h5]
+    if missing_paths:
+        raise ValueError(
+            "Selected-session manifest paths were not found in the H5 source: "
+            f"{missing_paths}"
+        )
+    non_group_paths = [
+        path for path in session_paths if not isinstance(h5[path], h5py.Group)
+    ]
+    if non_group_paths:
+        raise ValueError(
+            "Selected-session manifest path is not an H5 group: "
+            f"{non_group_paths}"
+        )
+    return session_paths
+
+
 class H5ContainerReader:
     """Read v0.3 H5 session containers into DataFrames."""
 
@@ -1119,7 +1182,7 @@ class H5ContainerReader:
         calibration_rows: list[dict[str, Any]] = []
         measurement_rows: list[dict[str, Any]] = []
         drop_stats: dict[str, int] = {"missing_sample_thickness": 0}
-        sessions = self.read_to_session_df().to_dict("records")
+        session_df = self.read_to_session_df()
         set_allowed = _allowed_values(self.set_category)
 
         with h5py.File(self.path, "r") as h5:
@@ -1130,13 +1193,17 @@ class H5ContainerReader:
                     "Unsupported container format: "
                     f"schema_version={version!r}, format={fmt!r}"
                 )
-            for session_row in sessions:
-                session_path = session_row.get("session_path")
-                if not isinstance(session_path, str) or session_path not in h5:
-                    continue
+            session_paths = _validated_selected_session_paths(
+                self.path,
+                h5,
+                session_df,
+            )
+            for session_path, session_row in zip(
+                session_paths,
+                session_df.to_dict("records"),
+                strict=True,
+            ):
                 session = h5[session_path]
-                if not isinstance(session, h5py.Group):
-                    continue
                 self._append_session_rows(
                     file_path=self.path,
                     session=session,
@@ -1524,10 +1591,9 @@ def h5_to_df(
     """Read Eos-Dx container v0.3 into xrd-analysis-style dataframes.
 
     Returns ``(calibration_df, measurement_df)``.
-    Standalone ``xrd-session`` files are opened through the ``eosdx-container``
-    reader. Combined ``xrd-session-archive`` files are read by copying each
-    grafted session to a temporary standalone container and using the same
-    reader. Rows are one row per session set.
+    Standalone ``xrd-session`` files and combined ``xrd-session-archive`` files
+    are opened directly through the canonical v0.3 reader. Rows are one row per
+    session set.
 
     ``data_preference="gfrm"`` decodes an external ``.gfrm`` path with FabIO.
     ``data_preference="raw"`` uses the container's embedded ``raw/data`` matrix,
