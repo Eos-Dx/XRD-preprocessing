@@ -12,6 +12,7 @@ import pandas as pd
 from ._compat import BaseEstimator, TransformerMixin
 from .filters import ColumnValueFilter
 from .h5 import H5SessionFilter
+from .numeric import trapz_compat
 
 AGBH_D_SPACING_NM = 5.838
 AG_KBETA_TO_KALPHA_Q_RATIO = 0.886
@@ -335,8 +336,8 @@ def calculate_agbh_monochromaticity(
         )
         left_residual = np.clip(residual[left_mask], 0.0, None)
         right_residual = np.clip(residual[right_mask], 0.0, None)
-        left_area = float(np.trapezoid(left_residual, grid[left_mask]))
-        right_area = float(np.trapezoid(right_residual, grid[right_mask]))
+        left_area = trapz_compat(left_residual, grid[left_mask])
+        right_area = trapz_compat(right_residual, grid[right_mask])
         left_area_sum += left_area
         right_control_area_sum += right_area
         peak_rows.append(

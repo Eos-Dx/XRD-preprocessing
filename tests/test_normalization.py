@@ -8,6 +8,7 @@ from xrd_preprocessing import (
     normalize_profile_by_q_range,
     normalize_profile_by_q_range_value,
 )
+from xrd_preprocessing.numeric import trapz_compat
 
 
 def test_normalize_profile_by_default_q_range_integral():
@@ -18,7 +19,7 @@ def test_normalize_profile_by_default_q_range_integral():
 
     mask = (q >= 6.7) & (q <= 7.1)
     assert area > 0
-    np.testing.assert_allclose(np.trapezoid(normalized[mask], q[mask]), 1.0)
+    np.testing.assert_allclose(trapz_compat(normalized[mask], q[mask]), 1.0)
 
 
 def test_q_range_normalizer_updates_profile_and_adds_scale_columns():
@@ -31,7 +32,10 @@ def test_q_range_normalizer_updates_profile_and_adds_scale_columns():
     assert "radial_profile_data_raw" not in out.columns
     assert "q_range_normalization_area" not in out.columns
     np.testing.assert_allclose(
-        np.trapezoid(out["radial_profile_data"].iloc[0][(q >= 6.7) & (q <= 7.1)], q[(q >= 6.7) & (q <= 7.1)]),
+        trapz_compat(
+            out["radial_profile_data"].iloc[0][(q >= 6.7) & (q <= 7.1)],
+            q[(q >= 6.7) & (q <= 7.1)],
+        ),
         1.0,
     )
 

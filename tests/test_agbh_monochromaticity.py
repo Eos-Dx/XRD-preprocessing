@@ -60,6 +60,27 @@ def test_calculate_agbh_monochromaticity_scores_left_kbeta_residual():
     assert contaminated_result.n_windows > 0
 
 
+def test_calculate_agbh_monochromaticity_supports_numpy_without_trapezoid(
+    monkeypatch,
+):
+    monkeypatch.delattr(np, "trapezoid", raising=False)
+    q = np.linspace(2.0, 23.0, 1600)
+    reference = _agbh_profile(q, kbeta_scale=0.0)
+
+    result = calculate_agbh_monochromaticity(
+        q,
+        _agbh_profile(q, kbeta_scale=0.6),
+        baseline_q=q,
+        baseline_intensity=reference,
+        max_score=0.1,
+        q_min=2.0,
+        q_max=23.0,
+    )
+
+    assert np.isfinite(result.score)
+    assert result.n_windows > 0
+
+
 def test_agbh_monochromaticity_scorer_can_build_baseline_from_all_fit_rows():
     q = np.linspace(2.0, 23.0, 1600)
     agbh_df = pd.DataFrame(
