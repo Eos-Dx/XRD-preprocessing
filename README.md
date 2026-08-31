@@ -2,6 +2,10 @@
 
 Lightweight preprocessing toolkit extracted from `xrd-analysis`.
 
+Maintenance runtime `0.1.9b1` preserves the `v0.1.9-beta` product pipeline
+semantics while fixing NumPy compatibility and fail-closed selected-session
+manifest validation.
+
 Core scope:
 
 - simple faulty-pixel detection and mask creation
