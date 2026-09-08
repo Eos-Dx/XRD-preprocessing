@@ -1266,6 +1266,8 @@ class H5ContainerReader:
                 session_started_at_min=self.session_started_at_min,
                 max_sessions=self.max_sessions,
             )
+            with h5py.File(self.path, "r") as h5:
+                _validated_selected_session_paths(self.path, h5, session_df)
         if "h5_schema_profile" not in session_df.columns and not session_df.empty:
             if "session_path" not in session_df.columns:
                 raise ValueError(
