@@ -36,6 +36,8 @@ from .config import (
     preprocessing_config_path,
     validate_preprocessing_config,
 )
+from .fb33_features import extract_fb33_features, fb33_feature_columns
+from .polar_fb33 import FB33_CONTRACT, FB33Frame, PolarFB33Transformer, fit_fb33
 from .filters import (
     ColumnValueFilter,
     GroupValueFilter,
@@ -129,6 +131,12 @@ from .snr import SNRTransformer, calculate_snr
 from .snapshots import RadialProfileSnapshot
 
 __all__ = [
+    "FB33_CONTRACT",
+    "FB33Frame",
+    "PolarFB33Transformer",
+    "extract_fb33_features",
+    "fb33_feature_columns",
+    "fit_fb33",
     "AzimuthalIntegration",
     "AGBH_D_SPACING_NM",
     "AG_KBETA_TO_KALPHA_Q_RATIO",
