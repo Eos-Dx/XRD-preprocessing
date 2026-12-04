@@ -37,7 +37,19 @@ from .config import (
     validate_preprocessing_config,
 )
 from .fb33_features import extract_fb33_features, fb33_feature_columns
-from .polar_fb33 import FB33_CONTRACT, FB33Frame, PolarFB33Transformer, fit_fb33
+from .polar_fb33 import (
+    FB27_COEFFICIENT_ORDER,
+    FB27_CONTRACT,
+    FB27_Q_BOUNDS,
+    FB27_RADIAL_BASES,
+    FB27Frame,
+    FB33_CONTRACT,
+    FB33Frame,
+    PolarFB27Transformer,
+    PolarFB33Transformer,
+    fit_fb27,
+    fit_fb33,
+)
 from .filters import (
     ColumnValueFilter,
     GroupValueFilter,
@@ -131,6 +143,13 @@ from .snr import SNRTransformer, calculate_snr
 from .snapshots import RadialProfileSnapshot
 
 __all__ = [
+    "FB27_COEFFICIENT_ORDER",
+    "FB27_CONTRACT",
+    "FB27_Q_BOUNDS",
+    "FB27_RADIAL_BASES",
+    "FB27Frame",
+    "PolarFB27Transformer",
+    "fit_fb27",
     "FB33_CONTRACT",
     "FB33Frame",
     "PolarFB33Transformer",

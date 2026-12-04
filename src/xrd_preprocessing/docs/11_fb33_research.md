@@ -33,3 +33,30 @@ values; any imputation must be fitted on training cases only.
 
 This is an opt-in research representation, not a change to a frozen product
 pipeline or evidence of clinical performance.
+# FB27 basis selection
+
+`PolarFB27Transformer` is an additional registered stage, not a change to
+`PolarFB33Transformer`. Use it after standard acquisition QC with the existing
+calibration, recorded thickness and faulty-pixel mask. Its fixed grid is 90
+azimuthal by 100 radial bins over q = 2 to 23 inverse nm. With `normalization:
+q7`, the divisor is the median of the reconstructed **measured-sector** profile
+at q = 6.7 to 7.1 inverse nm. `j0` remains an explicit alternative, not the
+default for the FB-Aramina comparison.
+
+```yaml
+- name: fb27
+  transformer: PolarFB27Transformer
+  params:
+    radial_basis: dini  # use dirichlet_dc for the existing FB27 representation
+    normalization: q7
+```
+
+The fit is identical for both options apart from the positive radial roots:
+`dirichlet_dc` uses zeros of J_m, `dini` uses zeros of J'_m. Both retain the
+constant m=0 term and nine real coefficients in each block (m=0, cos(2phi),
+sin(2phi)). Radial basis values are averaged with q dq, azimuthal values over
+each bin, and the same weight/SVD contract applies. The implementation uses no
+mirror fill, angular interpolation or inferred detector observations.
+`FB27Frame.reconstruct()` marks unmeasured cells as NaN. Store `radial_basis`
+and the normalization with model lineage; coefficients and references computed
+in one basis cannot be consumed by a model fitted in the other.

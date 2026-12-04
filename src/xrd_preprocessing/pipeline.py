@@ -22,7 +22,7 @@ from .filters import (
     SpecimenValidityFilter,
 )
 from .normalization import QRangeNormalizer, QRangeValueNormalizer
-from .polar_fb33 import PolarFB33Transformer
+from .polar_fb33 import PolarFB27Transformer, PolarFB33Transformer
 from .snr import SNRTransformer
 from .snapshots import RadialProfileSnapshot
 from .transformers import (
@@ -59,6 +59,7 @@ TRANSFORMER_REGISTRY = {
     "KeepColumnsTransformer": KeepColumnsTransformer,
     "MetadataFilter": MetadataFilter,
     "PairedGroupFilter": PairedGroupFilter,
+    "PolarFB27Transformer": PolarFB27Transformer,
     "PolarFB33Transformer": PolarFB33Transformer,
     "PatientFilter": PatientFilter,
     "PatientSpecimenValidityFilter": PatientSpecimenValidityFilter,
