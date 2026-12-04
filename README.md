@@ -194,11 +194,20 @@ python -m pip install -e ".[dev]"
 pytest
 ```
 
-Parity checks against local `xrd-analysis`:
+The regular suite does not require the separate legacy `xrd-analysis` project.
+To run all tests, including the three legacy parity comparisons, select the
+reference revision that aligns Poisson SNR with this package. Use a detached
+worktree so that the active `xrd-analysis` checkout is left untouched:
 
 ```bash
-PYTHONPATH=/Users/sad/dev/xrd-analysis/src:src pytest -q
+git -C /path/to/xrd-analysis worktree add --detach /path/to/xrd-analysis-parity \
+  81976a0371e2fa7926b9037311ead1e9cd5da3e3
+XRD_ANALYSIS_PARITY=1 PYTHONPATH=/path/to/xrd-analysis-parity/src:src python -m pytest -q
 ```
+
+Use the same Python environment with the legacy runtime dependencies (including
+`pyhank`) for both implementations. When explicitly enabled, parity fails on an
+incorrect or dirty reference checkout instead of silently skipping the comparison.
 
 Examples:
 

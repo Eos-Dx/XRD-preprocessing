@@ -1,29 +1,48 @@
-import sys
+import os
+from pathlib import Path
+import subprocess
 
 import numpy as np
 import pandas as pd
 import pytest
 
-sys.path.insert(0, "/Users/sad/dev/xrd-analysis/src")
-
-from xrd_preprocessing import (  # noqa: E402
+from xrd_preprocessing import (
     FaultyPixelDetector,
     QRangeNormalizer,
     SNRTransformer,
     perform_azimuthal_integration,
 )
-try:
-    from xrdanalysis.data_processing.azimuthal_integration import (  # noqa: E402
-        perform_azimuthal_integration as old_perform_azimuthal_integration,
-    )
-    from xrdanalysis.data_processing.transformers import (  # noqa: E402
-        ColumnNormalizer as OldColumnNormalizer,
-        SNRTransformer as OldSNRTransformer,
-    )
-except ModuleNotFoundError as exc:
-    pytestmark = pytest.mark.skip(
-        reason=f"xrd-analysis parity dependency unavailable: {exc.name}"
-    )
+
+REFERENCE_SHA = "81976a0371e2fa7926b9037311ead1e9cd5da3e3"
+
+
+@pytest.fixture(scope="module")
+def legacy_api():
+    if os.environ.get("XRD_ANALYSIS_PARITY") != "1":
+        pytest.skip("Set XRD_ANALYSIS_PARITY=1 for the pinned xrd-analysis comparison")
+
+    try:
+        import xrdanalysis
+    except ImportError as exc:
+        pytest.fail(f"Put xrd-analysis {REFERENCE_SHA}/src on PYTHONPATH: {exc}")
+    command = ["git", "-C", str(Path(xrdanalysis.__file__).resolve().parent)]
+    try:
+        revision = subprocess.check_output(
+            [*command, "rev-parse", "HEAD"], text=True
+        ).strip()
+        dirty = subprocess.check_output(
+            [*command, "status", "--porcelain"], text=True
+        ).strip()
+    except subprocess.CalledProcessError:
+        pytest.fail(f"Parity requires a clean xrd-analysis checkout at {REFERENCE_SHA}")
+    if revision != REFERENCE_SHA or dirty:
+        pytest.fail(
+            f"Parity requires a clean xrd-analysis checkout at {REFERENCE_SHA}; got {revision}"
+        )
+
+    from xrdanalysis.data_processing import azimuthal_integration, transformers
+
+    return azimuthal_integration, transformers
 
 
 def fake_poni() -> str:
@@ -49,7 +68,7 @@ def fake_image() -> np.ndarray:
     return image.astype(np.float32)
 
 
-def test_azimuthal_integration_matches_xrd_analysis_on_fake_poni_image():
+def test_azimuthal_integration_matches_xrd_analysis_on_fake_poni_image(legacy_api):
     row = pd.Series(
         {
             "measurement_data": fake_image(),
@@ -62,7 +81,7 @@ def test_azimuthal_integration_matches_xrd_analysis_on_fake_poni_image():
     mask = np.zeros((16, 16), dtype=np.uint8)
     mask[1, 1] = 1
 
-    old = old_perform_azimuthal_integration(
+    old = legacy_api[0].perform_azimuthal_integration(
         row,
         column="measurement_data",
         npt=32,
@@ -89,7 +108,7 @@ def test_azimuthal_integration_matches_xrd_analysis_on_fake_poni_image():
     assert new[3] == old[3]
 
 
-def test_snr_transformer_matches_xrd_analysis():
+def test_snr_transformer_matches_xrd_analysis(legacy_api):
     q = np.linspace(0.1, 4.0, 80)
     intensity = np.sin(q * 2.0) + 2.0 + 0.05 * np.cos(q * 9.0)
     sigma = np.full_like(q, 0.2)
@@ -101,7 +120,7 @@ def test_snr_transformer_matches_xrd_analysis():
         }
     )
 
-    old = OldSNRTransformer(snr_method="poisson").transform(df)
+    old = legacy_api[1].SNRTransformer(snr_method="poisson").transform(df)
     new = SNRTransformer(snr_method="poisson").transform(df)
     for column in ("noise_std", "snr_linear", "snr_db"):
         np.testing.assert_allclose(new[column], old[column], rtol=0, atol=0)
@@ -111,17 +130,21 @@ def test_snr_transformer_matches_xrd_analysis():
     assert "radial_profile_residual" not in new.columns
 
 
-def test_q_range_normalizer_matches_xrd_analysis_integral_mode():
+def test_q_range_normalizer_matches_xrd_analysis_integral_mode(legacy_api):
     q = np.linspace(2.0, 23.0, 900)
     intensity = 3.0 + np.sin(q)
     df = pd.DataFrame({"q_range": [q], "radial_profile_data": [intensity]})
 
-    old = OldColumnNormalizer(
-        column="radial_profile_data",
-        norm="integral",
-        q_min=6.7,
-        q_max=7.1,
-    ).transform(df)
+    old = (
+        legacy_api[1]
+        .ColumnNormalizer(
+            column="radial_profile_data",
+            norm="integral",
+            q_min=6.7,
+            q_max=7.1,
+        )
+        .transform(df)
+    )
     new = QRangeNormalizer(
         output_column="radial_profile_data",
         q_min=6.7,
