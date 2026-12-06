@@ -279,6 +279,7 @@ def _perform_azimuthal_integration_with_metadata(
     thickness_reference_column: str | None = None,
     sample_thickness_column: str = "sample_thickness_mm",
     return_polar_result: bool = False,
+    include_polar_integrator: bool = False,
 ):
     """Integrate one detector image and return profile plus row-level metadata."""
     data = np.asarray(row[column])
@@ -385,6 +386,8 @@ def _perform_azimuthal_integration_with_metadata(
             "azimuthal_mode": "2D",
         }
         if return_polar_result:
+            if include_polar_integrator:
+                metadata["polar_integrator"] = ai
             return result, ai.dist, metadata
         return radial, intensity, azimuthal, ai.dist, metadata
 

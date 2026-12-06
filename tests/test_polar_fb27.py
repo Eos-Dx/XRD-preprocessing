@@ -85,7 +85,8 @@ def test_nominal_angular_basis_is_unchanged_by_pyfai_endpoint_epsilon():
         np.testing.assert_array_equal(standard, pyfai)
 
 
-def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(tmp_path):
+@pytest.fixture
+def detector_rows(tmp_path):
     from pyFAI.integrator.azimuthal import AzimuthalIntegrator
 
     ai = AzimuthalIntegrator(
@@ -102,7 +103,7 @@ def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(tmp_pa
     raw = 400 + 650 * np.exp(-0.5 * ((q - 14) / 1.8) ** 2)
     mask = np.zeros_like(raw, dtype=bool)
     mask[:, 170:] = True
-    rows = pd.DataFrame(
+    return pd.DataFrame(
         [
             dict(
                 measurement_data=raw,
@@ -114,6 +115,12 @@ def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(tmp_pa
             )
         ]
     )
+
+
+def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(
+    detector_rows,
+):
+    rows = detector_rows
     frames = []
     for radial_basis in FB27_RADIAL_BASES:
         p = build_pipeline_from_config(
@@ -184,3 +191,41 @@ def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(tmp_pa
     np.testing.assert_array_equal(frames[0].weights, frames[1].weights)
     assert (~frames[0].coverage).any()
     assert not np.allclose(frames[0].coefficients, frames[1].coefficients)
+
+
+@pytest.mark.parametrize("normalization", ["q7", "j0"])
+def test_photon_covariance_keeps_fit_and_propagates_normalizer(
+    detector_rows, normalization
+):
+    pytest.importorskip("robustness_protocol.adapters.xrd_fb_weighting")
+    rows = detector_rows
+    brighter = rows.assign(measurement_data=[2 * rows.measurement_data.iat[0]])
+    kwargs = {"n_coefficients": 27, "normalization": normalization}
+    fixed = PolarFBTransformer(**kwargs).fit_transform(
+        PolarTransformer().fit_transform(rows)
+    )
+    stage = PolarTransformer(propagate_photon_noise=True)
+    estimated = [
+        PolarFBTransformer(**kwargs)
+        .fit_transform(stage.fit_transform(data))
+        .polar_fb_frame.iat[0]
+        for data in (rows, brighter)
+    ]
+    dim, bright = estimated
+    np.testing.assert_array_equal(
+        dim.coefficients, fixed.polar_fb_frame.iat[0].coefficients
+    )
+    assert fixed.polar_fb_frame.iat[0].photon_covariance is None
+    np.testing.assert_allclose(
+        dim.coefficients, bright.coefficients, rtol=0, atol=1e-12
+    )
+    np.testing.assert_allclose(
+        dim.photon_covariance, 2 * bright.photon_covariance, rtol=1e-10, atol=1e-15
+    )
+    assert np.all(dim.profile_photon_variance() >= 0)
+    if normalization == "q7":
+        band = (dim.q >= 6.7) & (dim.q <= 7.1)
+        assert band.sum() == 2
+        h = np.einsum("aqk,aq->qk", dim.basis, dim.weights / dim.weights.sum(axis=0))
+        anchor = h[band].mean(axis=0)
+        assert abs(anchor @ dim.photon_covariance @ anchor) < 1e-15

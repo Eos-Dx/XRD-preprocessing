@@ -30,6 +30,16 @@ different representation, not a drop-in replacement for a trained model.
 The same map can be reused with `fit_polar_fb(map, n_coefficients=27)` or
 processed with several FB stages using distinct output columns.
 
+Set `propagate_photon_noise: true` on `PolarTransformer` to retain the
+measured-cell pyFAI pixel split and conditional Poisson pixel variances.
+`PolarFBTransformer` then attaches `photon_covariance` to its frame without
+changing the fitted coefficients. This uses the shared `robustness_protocol`
+adapter, preserves cross-bin terms from split pixels, and propagates the
+Q7 or J0 divisor. The option fails if the split map cannot reproduce pyFAI's
+signal and variance. It treats detector input as Poisson-equivalent counts
+with a one-count variance floor; it does not estimate gain, shared calibration
+error, or tissue heterogeneity. Equal averaging needs no extra dependency.
+
 The fixed-size stages below remain available to replay legacy configurations.
 In particular, the historical FB33 contract used q = 1.5 to 23 inverse nm
 and pyFAI-expanded angular edges; the general stage uses nominal angular edges.

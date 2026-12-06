@@ -4,6 +4,7 @@ from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
+from scipy.sparse import csr_matrix
 from sklearn.base import BaseEstimator, TransformerMixin
 
 from .azimuthal import (
@@ -33,6 +34,45 @@ def _validate_bounds(q_bounds):
 
 
 @dataclass(frozen=True)
+class _PolarPhotonNoise:
+    """Conditional independent pixel variances and LUT rows in measured-cell order."""
+
+    split: csr_matrix
+    pixel_variance: np.ndarray
+
+
+def _capture_photon_noise(image, integrator, polar, coverage):
+    raw = np.nan_to_num(image.ravel(), nan=0.0, posinf=0.0, neginf=0.0)
+    variance = np.maximum(1.0, raw)
+    try:
+        engine = integrator.engines[polar.method].engine
+        if tuple(engine.bins) != coverage.shape[::-1]:
+            raise ValueError("Unexpected pyFAI CSR layout for photon propagation")
+        # pyFAI stores the split in radial-major order and publishes azimuth-major grids.
+        lut = csr_matrix(engine.lut, shape=(coverage.size, raw.size))
+    except (AttributeError, KeyError) as exc:
+        raise ValueError(
+            "Photon propagation requires pyFAI's pixel-splitting CSR"
+        ) from exc
+    rows = np.arange(coverage.size).reshape(coverage.shape[::-1]).T[coverage]
+    split = lut[rows].astype(float)
+    if not (
+        np.allclose(split @ raw, polar.sum_signal[coverage], atol=1e-4, rtol=5e-6)
+        and np.allclose(
+            split.power(2) @ variance,
+            polar.sum_variance[coverage],
+            atol=1e-4,
+            rtol=5e-6,
+        )
+    ):
+        raise ValueError(
+            "Pixel split does not reproduce pyFAI's Poisson signal and variance"
+        )
+    variance.flags.writeable = False
+    return _PolarPhotonNoise(split, variance)
+
+
+@dataclass(frozen=True)
 class PolarMap:
     """Polar intensities and pyFAI weights; weights > 0 identify measured cells."""
 
@@ -41,6 +81,7 @@ class PolarMap:
     intensity: np.ndarray
     weights: np.ndarray
     q_bounds: tuple[float, float] = POLAR_Q_BOUNDS
+    photon_noise: _PolarPhotonNoise | None = None
 
     @property
     def coverage(self):
@@ -61,6 +102,7 @@ class PolarTransformer(TransformerMixin, BaseEstimator):
     thickness_reference_mm: float | None = None
     thickness_reference_column: str | None = "calibrant_thickness_mm"
     sample_thickness_column: str = "sample_thickness_mm"
+    propagate_photon_noise: bool = False
 
     def fit(self, X, y=None):
         _validate_bounds(self.q_bounds)
@@ -79,7 +121,7 @@ class PolarTransformer(TransformerMixin, BaseEstimator):
         row[self.column] = image
         row["interpolation_q_range"] = q_bounds
         row["azimuthal_range"] = AZIMUTH_BOUNDS
-        polar, _, _ = _perform_azimuthal_integration_with_metadata(
+        polar, _, metadata = _perform_azimuthal_integration_with_metadata(
             row,
             column=self.column,
             mask_column=self.mask_column,
@@ -94,6 +136,7 @@ class PolarTransformer(TransformerMixin, BaseEstimator):
             thickness_reference_mm=self.thickness_reference_mm,
             thickness_reference_column=self.thickness_reference_column,
             return_polar_result=True,
+            include_polar_integrator=self.propagate_photon_noise,
         )
         weights = np.asarray(polar.sum_normalization, dtype=float)
         if not np.array_equal(weights > 0, np.asarray(polar.count) > 0):
@@ -106,7 +149,14 @@ class PolarTransformer(TransformerMixin, BaseEstimator):
         )
         for array in arrays:
             array.flags.writeable = False
-        return PolarMap(*arrays, q_bounds=q_bounds)
+        noise = (
+            _capture_photon_noise(
+                image, metadata["polar_integrator"], polar, weights > 0
+            )
+            if self.propagate_photon_noise
+            else None
+        )
+        return PolarMap(*arrays, q_bounds=q_bounds, photon_noise=noise)
 
     def transform(self, X: pd.DataFrame) -> pd.DataFrame:
         bounds = _validate_bounds(self.q_bounds)

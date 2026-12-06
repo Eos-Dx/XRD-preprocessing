@@ -1,6 +1,6 @@
 """Measured-sector Fourier--Bessel fits of calibrated polar maps."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from numbers import Integral
 
@@ -102,6 +102,7 @@ class PolarFBFrame:
     condition: float
     q_bounds: tuple[float, float]
     radial_basis: str
+    photon_covariance: np.ndarray | None = None
 
     @property
     def coverage(self):
@@ -133,6 +134,13 @@ class PolarFBFrame:
         """Project the normalized reconstruction over measured sectors only."""
         return _project_profile(self.basis, self.weights, self.coefficients)
 
+    def profile_photon_variance(self):
+        """Marginal photon variance of each normalized measured-sector q value."""
+        if self.photon_covariance is None:
+            raise ValueError("Missing propagated photon covariance")
+        rows = _profile_rows(self.basis, self.weights)
+        return np.einsum("qk,kl,ql->q", rows, self.photon_covariance, rows)
+
     def reconstruct(self):
         """Return the normalized map, leaving unmeasured cells as NaN."""
         return np.where(self.coverage, self.basis @ self.coefficients, np.nan)
@@ -141,6 +149,58 @@ class PolarFBFrame:
 def _project_profile(basis, weights, coefficients):
     weights = weights / weights.sum(axis=0)
     return np.einsum("aqk,aq,k->q", basis, weights, coefficients)
+
+
+def _profile_rows(basis, weights):
+    return np.einsum("aqk,aq->qk", basis, weights / weights.sum(axis=0))
+
+
+def _annular_weights(edges):
+    lo = np.maximum(edges[:-1], J0_WINDOW[0])
+    hi = np.minimum(edges[1:], J0_WINDOW[1])
+    return np.where(hi > lo, (hi**2 - lo**2) / 2, 0.0)
+
+
+def _propagate_photon_covariance(frame, noise):
+    try:
+        from robustness_protocol.adapters import xrd_fb_weighting as photon
+    except ImportError as exc:
+        raise ImportError(
+            "Photon propagation requires the shared robustness_protocol package"
+        ) from exc
+
+    seen = frame.coverage
+    weights = frame.weights[seen]
+    count = frame.n_coefficients // 3
+    basis, edges = _build_basis(
+        tuple(frame.q),
+        tuple(frame.azimuth_deg),
+        frame.q_bounds,
+        count,
+        frame.radial_basis,
+    )
+    beta = frame.coefficients * frame.scale
+    with threadpool_limits(limits=1):
+        operator = photon.photon_fit_operator(basis[seen], weights, rcond=1e-8)
+        if frame.normalization == "q7":
+            band = (frame.q >= Q7_WINDOW[0]) & (frame.q <= Q7_WINDOW[1])
+            rows = _profile_rows(basis[:, band], frame.weights[:, band])
+            order = np.argsort(rows @ beta, kind="stable")
+            anchor_row = rows[order[(len(order) - 1) // 2 : len(order) // 2 + 1]].mean(
+                axis=0
+            )
+        else:
+            area = _annular_weights(edges)
+            anchor_row = np.zeros_like(beta)
+            anchor_row[:count] = (area / area.sum()) @ basis[0, :, :count]
+        _, jac = photon.ratio_rows(np.eye(len(beta)), beta, frame.scale, anchor_row)
+        cov = photon.photon_fit_covariance(
+            jac @ operator, weights, noise.split, noise.pixel_variance
+        )
+    if not np.isfinite(cov).all():
+        raise ValueError("Invalid propagated coefficient covariance")
+    cov.flags.writeable = False
+    return cov
 
 
 def fit_polar_fb(
@@ -155,7 +215,7 @@ def fit_polar_fb(
     if not isinstance(polar, PolarMap):
         raise ValueError("Polar FB requires a PolarMap input")
     bounds = _validate_bounds(polar.q_bounds)
-    return PolarFBFrame(
+    frame = PolarFBFrame(
         *_fit_frame(
             polar.intensity,
             polar.weights,
@@ -169,6 +229,12 @@ def fit_polar_fb(
         bounds,
         radial_basis,
     )
+    if polar.photon_noise is not None:
+        frame = replace(
+            frame,
+            photon_covariance=_propagate_photon_covariance(frame, polar.photon_noise),
+        )
+    return frame
 
 
 def _fit_frame(
@@ -229,9 +295,7 @@ def _fit_frame(
         profile = np.einsum("aqk,aq,k->q", b[:, band], wq, beta) / wq.sum(axis=0)
         scale = float(np.median(profile))
     else:
-        lo = np.maximum(edges[:-1], J0_WINDOW[0])
-        hi = np.minimum(edges[1:], J0_WINDOW[1])
-        weights_area = np.where(hi > lo, (hi**2 - lo**2) / 2, 0.0)
+        weights_area = _annular_weights(edges)
         if weights_area.sum() == 0:
             raise ValueError(f"{name} q grid does not overlap the J0 window")
         scale = float(
