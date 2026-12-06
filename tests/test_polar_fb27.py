@@ -10,6 +10,8 @@ from xrd_preprocessing import (
     FB27_Q_BOUNDS,
     FB27_RADIAL_BASES,
     PolarFB27Transformer,
+    PolarFBTransformer,
+    PolarTransformer,
     build_pipeline_from_config,
     fit_fb27,
 )
@@ -74,7 +76,7 @@ def test_fb27_rejects_unknown_basis_and_bad_support():
 
 
 def test_nominal_angular_basis_is_unchanged_by_pyfai_endpoint_epsilon():
-    q = 2 + (np.arange(100) + .5) * .21
+    q = 2 + (np.arange(100) + 0.5) * 0.21
     phi = np.arange(-178.0, 180, 4)
     expanded = phi + np.linspace(0, 2e-5, len(phi))
     for basis in FB27_RADIAL_BASES:
@@ -134,7 +136,51 @@ def test_pipeline_stage_uses_same_calibrated_detector_mask_for_both_bases(tmp_pa
             "fb27_frame" not in rows
             and output.radial_profile_data.iloc[0] == "unchanged"
         )
-        frames.append(output.fb27_frame.iloc[0])
+        legacy = output.fb27_frame.iloc[0]
+        split = build_pipeline_from_config(
+            {
+                "pipeline": {
+                    "steps": [
+                        {
+                            "name": "polar",
+                            "transformer": "PolarTransformer",
+                            "params": {"q_bounds": [2.0, 23.0]},
+                        },
+                        {
+                            "name": "fb",
+                            "transformer": "PolarFBTransformer",
+                            "params": {
+                                "n_coefficients": 27,
+                                "radial_basis": radial_basis,
+                            },
+                        },
+                        {
+                            "name": "other_size",
+                            "transformer": "PolarFBTransformer",
+                            "params": {
+                                "n_coefficients": 30,
+                                "output_column": "fb_other",
+                            },
+                        },
+                    ],
+                },
+            }
+        )
+        assert isinstance(split.named_steps["polar"], PolarTransformer)
+        assert isinstance(split.named_steps["fb"], PolarFBTransformer)
+        output = clone(split).fit_transform(rows)
+        polar = output.polar_map.iloc[0]
+        frame = output.polar_fb_frame.iloc[0]
+        np.testing.assert_array_equal(np.isfinite(polar.intensity), polar.coverage)
+        np.testing.assert_array_equal(frame.weights, legacy.weights)
+        np.testing.assert_array_equal(frame.coefficients, legacy.coefficients)
+        np.testing.assert_array_equal(frame.project_profile(), legacy.project_profile())
+        np.testing.assert_array_equal(frame.reconstruct(), legacy.reconstruct())
+        assert frame.coefficient_order == FB27_COEFFICIENT_ORDER
+        assert output.fb_other.iloc[0].n_coefficients == 30
+        assert output.radial_profile_data.iloc[0] == "unchanged"
+        assert "polar_map" not in rows
+        frames.append(frame)
     np.testing.assert_array_equal(frames[0].weights, frames[1].weights)
     assert (~frames[0].coverage).any()
     assert not np.allclose(frames[0].coefficients, frames[1].coefficients)

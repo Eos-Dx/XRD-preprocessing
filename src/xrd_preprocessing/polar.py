@@ -1,0 +1,126 @@
+"""Calibrated detector-to-polar projection, independent of any basis fit."""
+
+from dataclasses import dataclass
+
+import numpy as np
+import pandas as pd
+from sklearn.base import BaseEstimator, TransformerMixin
+
+from .azimuthal import (
+    _coerce_integration_mask,
+    _perform_azimuthal_integration_with_metadata,
+)
+
+AZIMUTH_BOUNDS = (-180.0, 180.0)
+POLAR_Q_BOUNDS = (2.0, 23.0)
+
+
+def _real_array(value):
+    if np.iscomplexobj(value):
+        raise ValueError("Polar data require real arrays")
+    return np.asarray(value, dtype=float)
+
+
+def _validate_bounds(q_bounds):
+    bounds = _real_array(q_bounds)
+    if (
+        bounds.shape != (2,)
+        or not np.isfinite(bounds).all()
+        or not (0 <= bounds[0] < bounds[1])
+    ):
+        raise ValueError("q_bounds must be two finite, increasing, nonnegative values")
+    return tuple(map(float, bounds))
+
+
+@dataclass(frozen=True)
+class PolarMap:
+    """Polar intensities and pyFAI weights; weights > 0 identify measured cells."""
+
+    q: np.ndarray
+    azimuth_deg: np.ndarray
+    intensity: np.ndarray
+    weights: np.ndarray
+    q_bounds: tuple[float, float] = POLAR_Q_BOUNDS
+
+    @property
+    def coverage(self):
+        return self.weights > 0
+
+
+@dataclass
+class PolarTransformer(TransformerMixin, BaseEstimator):
+    """Append a 90 x 100 polar map without changing the existing profile or QC."""
+
+    q_bounds: tuple[float, float] = POLAR_Q_BOUNDS
+    column: str = "measurement_data"
+    mask_column: str = "faulty_pixel_mask"
+    output_column: str = "polar_map"
+    calibration_mode: str = "poni"
+    thickness_adjustment: bool = True
+    require_thickness_adjustment: bool = True
+    thickness_reference_mm: float | None = None
+    thickness_reference_column: str | None = "calibrant_thickness_mm"
+    sample_thickness_column: str = "sample_thickness_mm"
+
+    def fit(self, X, y=None):
+        _validate_bounds(self.q_bounds)
+        return self
+
+    def _project_scan(self, row, q_bounds):
+        row = row.copy()
+        image = _real_array(row[self.column])
+        if image.ndim != 2 or row[self.mask_column] is None:
+            raise ValueError(
+                "Polar projection requires a detector image and a declared mask"
+            )
+        row[self.mask_column] = _coerce_integration_mask(
+            row[self.mask_column], image.shape
+        ).astype(bool) | ~np.isfinite(image)
+        row[self.column] = image
+        row["interpolation_q_range"] = q_bounds
+        row["azimuthal_range"] = AZIMUTH_BOUNDS
+        polar, _, _ = _perform_azimuthal_integration_with_metadata(
+            row,
+            column=self.column,
+            mask_column=self.mask_column,
+            npt=100,
+            npt_azimuthal=90,
+            mode="2D",
+            error_model="poisson",
+            calibration_mode=self.calibration_mode,
+            thickness_adjustment=self.thickness_adjustment,
+            require_thickness_adjustment=self.require_thickness_adjustment,
+            sample_thickness_column=self.sample_thickness_column,
+            thickness_reference_mm=self.thickness_reference_mm,
+            thickness_reference_column=self.thickness_reference_column,
+            return_polar_result=True,
+        )
+        weights = np.asarray(polar.sum_normalization, dtype=float)
+        if not np.array_equal(weights > 0, np.asarray(polar.count) > 0):
+            raise ValueError("Polar counts and normalization support disagree")
+        arrays = (
+            np.asarray(polar.radial, dtype=float).copy(),
+            np.asarray(polar.azimuthal, dtype=float).copy(),
+            np.where(weights > 0, polar.intensity, np.nan),
+            weights.copy(),
+        )
+        for array in arrays:
+            array.flags.writeable = False
+        return PolarMap(*arrays, q_bounds=q_bounds)
+
+    def transform(self, X: pd.DataFrame) -> pd.DataFrame:
+        bounds = _validate_bounds(self.q_bounds)
+        if self.output_column in X or self.mask_column not in X:
+            raise ValueError(
+                "Polar output must be new and the standard mask must exist"
+            )
+        maps = []
+        for ix, row in X.iterrows():
+            try:
+                maps.append(self._project_scan(row, bounds))
+            except (ValueError, KeyError) as exc:
+                scan = row.get("set_path", ix)
+                raise ValueError(
+                    f"Polar projection failed for scan {scan}: {exc}"
+                ) from exc
+        return X.assign(**{self.output_column: maps})

@@ -37,6 +37,8 @@ from .config import (
     validate_preprocessing_config,
 )
 from .fb33_features import extract_fb33_features, fb33_feature_columns
+from .polar import PolarMap, PolarTransformer
+from .polar_fb import PolarFBFrame, PolarFBTransformer, fit_polar_fb
 from .polar_fb33 import (
     FB27_COEFFICIENT_ORDER,
     FB27_CONTRACT,
@@ -143,6 +145,11 @@ from .snr import SNRTransformer, calculate_snr
 from .snapshots import RadialProfileSnapshot
 
 __all__ = [
+    "PolarMap",
+    "PolarTransformer",
+    "PolarFBFrame",
+    "PolarFBTransformer",
+    "fit_polar_fb",
     "FB27_COEFFICIENT_ORDER",
     "FB27_CONTRACT",
     "FB27_Q_BOUNDS",
