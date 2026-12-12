@@ -36,6 +36,7 @@ from .config import (
     preprocessing_config_path,
     validate_preprocessing_config,
 )
+from .fb27_features import extract_fb27_features, fb27_feature_columns
 from .fb33_features import extract_fb33_features, fb33_feature_columns
 from .polar import PolarMap, PolarTransformer
 from .polar_fb import PolarFBFrame, PolarFBTransformer, fit_polar_fb
@@ -156,6 +157,8 @@ __all__ = [
     "FB27_RADIAL_BASES",
     "FB27Frame",
     "PolarFB27Transformer",
+    "extract_fb27_features",
+    "fb27_feature_columns",
     "fit_fb27",
     "FB33_CONTRACT",
     "FB33Frame",

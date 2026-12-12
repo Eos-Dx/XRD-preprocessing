@@ -231,6 +231,7 @@ src/xrd_preprocessing/docs/08_patient_specimen_validity.md
 src/xrd_preprocessing/docs/09_q_range_normalization.md
 src/xrd_preprocessing/docs/10_radial_profile_value_filter.md
 src/xrd_preprocessing/docs/11_fb33_research.md
+src/xrd_preprocessing/docs/12_fb27_handoff.md
 src/xrd_preprocessing/docs/90_gfrm_converter.md
 src/xrd_preprocessing/docs/91_container_raw_gfrm_requirement.md
 src/xrd_preprocessing/docs/92_agbh_monochromaticity.md

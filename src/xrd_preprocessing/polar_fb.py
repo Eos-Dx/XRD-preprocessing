@@ -49,7 +49,14 @@ def _uniform_edges(centres, count, bounds, *, atol):
 
 @lru_cache(maxsize=16)
 def _build_basis(
-    q_axis, phi_axis, bounds, count, radial_basis, *, nominal_azimuth=True
+    q_axis,
+    phi_axis,
+    bounds,
+    count,
+    radial_basis,
+    *,
+    nominal_azimuth=True,
+    handoff_arithmetic=False,
 ):
     # pyFAI extends the upper integration bounds by float32 epsilon.
     edges = _uniform_edges(np.asarray(q_axis), 100, bounds, atol=4e-6)
@@ -69,11 +76,19 @@ def _build_basis(
     nodes, weights = leggauss(32)
     # At most 100 roots on 100 uniform bins keep each bin's phase width small.
     dq = np.diff(edges) / 2
-    q = (edges[:-1] + edges[1:])[:, None] / 2 + dq[:, None] * nodes
-    j2 = (
-        np.einsum("ij,ijk,j->ik", q, jv(2, q[:, :, None] * rho2), weights)
-        * (dq / radial_measure)[:, None]
-    )
+    if handoff_arithmetic:
+        # Preserve the handoff's DC integral and per-bin quadrature reduction.
+        # Algebraic simplifications can change a decision at an exact score tie.
+        j0[:, 0] = np.diff(edges) * (edges[1:] / 2 + edges[:-1] / 2) / radial_measure
+        x = (edges[:-1] + dq)[:, None] + dq[:, None] * nodes
+        values = (weights * x)[:, None, :] * jv(2, x[:, None, :] * rho2[None, :, None])
+        j2 = (dq[:, None] * values.sum(axis=2)) / radial_measure[:, None]
+    else:
+        q = (edges[:-1] + edges[1:])[:, None] / 2 + dq[:, None] * nodes
+        j2 = (
+            np.einsum("ij,ijk,j->ik", q, jv(2, q[:, :, None] * rho2), weights)
+            * (dq / radial_measure)[:, None]
+        )
     mid = (phi[:-1] + phi[1:]) / 2
     attenuation = np.sinc(np.diff(phi) / np.pi)
     b = np.concatenate(
@@ -84,6 +99,8 @@ def _build_basis(
         ),
         axis=2,
     )
+    if handoff_arithmetic:
+        b = np.asfortranarray(b.reshape(-1, 27)).reshape(b.shape)
     b.flags.writeable = False
     edges.flags.writeable = False
     return b, edges
@@ -103,6 +120,7 @@ class PolarFBFrame:
     q_bounds: tuple[float, float]
     radial_basis: str
     photon_covariance: np.ndarray | None = None
+    handoff_profile: np.ndarray | None = None
 
     @property
     def coverage(self):
@@ -128,10 +146,13 @@ class PolarFBFrame:
             self.q_bounds,
             self.n_coefficients // 3,
             self.radial_basis,
+            handoff_arithmetic=self.handoff_profile is not None,
         )[0]
 
     def project_profile(self):
         """Project the normalized reconstruction over measured sectors only."""
+        if self.handoff_profile is not None:
+            return self.handoff_profile.copy()
         return _project_profile(self.basis, self.weights, self.coefficients)
 
     def profile_photon_variance(self):
@@ -209,26 +230,35 @@ def fit_polar_fb(
     n_coefficients: int,
     radial_basis="dirichlet_dc",
     normalization="q7",
+    handoff_arithmetic=False,
 ) -> PolarFBFrame:
     """Fit three equally sized angular blocks on measured cells only."""
     _validate_fit_options(n_coefficients, radial_basis, normalization)
     if not isinstance(polar, PolarMap):
         raise ValueError("Polar FB requires a PolarMap input")
     bounds = _validate_bounds(polar.q_bounds)
-    frame = PolarFBFrame(
-        *_fit_frame(
-            polar.intensity,
-            polar.weights,
-            polar.q,
-            polar.azimuth_deg,
-            normalization,
-            bounds,
-            int(n_coefficients) // 3,
-            radial_basis,
-        ),
+    if handoff_arithmetic and (
+        n_coefficients != 27
+        or bounds != (2.0, 23.0)
+        or radial_basis != "dirichlet_dc"
+        or normalization != "q7"
+        or polar.photon_noise is not None
+    ):
+        raise ValueError(
+            "Handoff requires FB27 Dirichlet+DC, q=2-23, Q7 and no photon propagation"
+        )
+    fields, profile = _solve_frame(
+        polar.intensity,
+        polar.weights,
+        polar.q,
+        polar.azimuth_deg,
+        normalization,
         bounds,
+        int(n_coefficients) // 3,
         radial_basis,
+        handoff_arithmetic=handoff_arithmetic,
     )
+    frame = PolarFBFrame(*fields, bounds, radial_basis, handoff_profile=profile)
     if polar.photon_noise is not None:
         frame = replace(
             frame,
@@ -237,7 +267,12 @@ def fit_polar_fb(
     return frame
 
 
-def _fit_frame(
+def _fit_frame(*args, **kwargs):
+    """Compatibility tuple consumed by the fixed-size FB27/FB33 adapters."""
+    return _solve_frame(*args, **kwargs)[0]
+
+
+def _solve_frame(
     intensity,
     weights,
     q,
@@ -248,6 +283,7 @@ def _fit_frame(
     radial_basis,
     *,
     nominal_azimuth=True,
+    handoff_arithmetic=False,
 ):
     name = f"FB{3 * count}"
     if normalization not in ("q7", "j0"):
@@ -274,6 +310,7 @@ def _fit_frame(
         count,
         radial_basis,
         nominal_azimuth=nominal_azimuth,
+        handoff_arithmetic=handoff_arithmetic,
     )
     root = np.sqrt(w[seen] / w.max())
     design = b[seen] * root[:, None]
@@ -287,12 +324,24 @@ def _fit_frame(
     if rank != 3 * count:
         raise ValueError(f"{name} requires rank {3 * count}, got {rank}")
     beta /= scales
+    projected = None
     if normalization == "q7":
         band = (q >= Q7_WINDOW[0]) & (q <= Q7_WINDOW[1])
         if not band.any():
             raise ValueError(f"{name} q grid does not sample the Q7 window")
-        wq = w[:, band]
-        profile = np.einsum("aqk,aq,k->q", b[:, band], wq, beta) / wq.sum(axis=0)
+        if handoff_arithmetic:
+            with threadpool_limits(limits=1):
+                prediction = (b.reshape(-1, 27) @ beta).reshape(w.shape)
+            # pyFAI supplies a column-major normalization array. PolarMap keeps
+            # a C-order copy; restore the original azimuth reduction order.
+            native_weights = np.asfortranarray(w)
+            projected = (native_weights * prediction).sum(axis=0) / native_weights.sum(
+                axis=0
+            )
+            profile = projected[band]
+        else:
+            wq = w[:, band]
+            profile = np.einsum("aqk,aq,k->q", b[:, band], wq, beta) / wq.sum(axis=0)
         scale = float(np.median(profile))
     else:
         weights_area = _annular_weights(edges)
@@ -306,7 +355,10 @@ def _fit_frame(
     arrays = q.copy(), phi.copy(), beta / scale, w.copy()
     for array in arrays:
         array.flags.writeable = False
-    return (*arrays, normalization, scale, float(singular[0] / singular[-1]))
+    if projected is not None:
+        projected /= scale
+        projected.flags.writeable = False
+    return (*arrays, normalization, scale, float(singular[0] / singular[-1])), projected
 
 
 @dataclass
@@ -318,6 +370,7 @@ class PolarFBTransformer(TransformerMixin, BaseEstimator):
     radial_basis: str = "dirichlet_dc"
     column: str = "polar_map"
     output_column: str = "polar_fb_frame"
+    handoff_arithmetic: bool = False
 
     def fit(self, X, y=None):
         _validate_fit_options(
@@ -343,6 +396,7 @@ class PolarFBTransformer(TransformerMixin, BaseEstimator):
                         n_coefficients=self.n_coefficients,
                         radial_basis=self.radial_basis,
                         normalization=self.normalization,
+                        handoff_arithmetic=self.handoff_arithmetic,
                     )
                 )
             except (ValueError, np.linalg.LinAlgError) as exc:
