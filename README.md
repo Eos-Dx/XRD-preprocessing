@@ -176,6 +176,10 @@ Question details:
 src/xrd_preprocessing/docs/99_product_development_questions.md
 ```
 
+For the two frozen FB27 research models, see the [SD7DB and W5N guide](src/xrd_preprocessing/docs/12_fb27_handoff.md)
+and [local Docker API](docker/fb27/README.md). Trained models and NORMAL
+reference data are supplied separately, never through Git.
+
 Environment:
 
 ```bash

@@ -1,0 +1,5 @@
+**
+!docker/fb27/requirements.txt
+!docker/fb27/api.py
+!src/xrd_preprocessing/**/*.py
+!src/xrd_preprocessing/configs/*.yaml

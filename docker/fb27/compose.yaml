@@ -1,0 +1,19 @@
+services:
+  api:
+    image: aramina-fb27-h5:research-20261214-${FB27_ARCH:?Set FB27_ARCH to amd64 or arm64}
+    platform: linux/${FB27_ARCH}
+    pull_policy: never
+    ports:
+      - "127.0.0.1:8087:8000"
+    volumes:
+      - type: bind
+        source: ./runtime
+        target: /runtime
+        read_only: true
+        bind:
+          create_host_path: false
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    tmpfs:
+      - /tmp:size=1100m,mode=1777
